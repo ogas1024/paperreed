@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from thesis.core.config import ModelSlot
 from thesis.core.db import Actor, open_tenant_session
 from thesis.core.storage import DomainError, TenantStorage, new_id, utc_now
+from thesis.modules.anchoring.resolver import ResolvableBlock
 from thesis.modules.anchoring.service import AnchoringService
 from thesis.modules.identity.service import IdentityService
 from thesis.modules.library.service import LibraryService
@@ -717,9 +718,20 @@ class ParsingService:
             ):
                 published = False
             else:
-                # Anchor projection hook (no-op in Slice 2; enabled in Slice 3)
+                # Anchor projection inside publish_revision transaction (Architecture §5.2, I4)
+                rev_blocks = self._repo.list_blocks(ts, doc_id=doc_id, revision_id=revision_id)
+                resolvable = [
+                    ResolvableBlock(
+                        block_id=b.id,
+                        page_no=b.page_no,
+                        order_index=b.order_index,
+                        bbox=list(b.bbox_json or []),
+                        text_en=b.text_en,
+                    )
+                    for b in rev_blocks
+                ]
                 self._anchoring.project_anchors_for_revision(
-                    ts, doc_id=doc_id, revision_id=revision_id
+                    ts, doc_id=doc_id, revision_id=revision_id, blocks=resolvable
                 )
                 self._repo.set_active_revision(
                     ts,

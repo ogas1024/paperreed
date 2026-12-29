@@ -52,6 +52,7 @@ class PromptAssembler:
         allowed_doc_ids: set[UUID] | frozenset[UUID],
         history: tuple[HistoricalTurnRecord, ...],
         evidence: list[EvidenceItem],
+        selected_anchor_quotes: tuple[tuple[UUID, str], ...] = (),
         temperature: float = 0.0,
         purpose: str = "chat_answer",
     ) -> ModelPromptRequest:
@@ -104,8 +105,13 @@ class PromptAssembler:
                 )
 
         evidence_text = _format_evidence_block(evidence)
+        in_scope_sel = [q for did, q in selected_anchor_quotes if did in allowed_set and q.strip()]
+        sel_block = ""
+        if in_scope_sel:
+            sel_lines = "\n".join(f"- {q.strip()}" for q in in_scope_sel)
+            sel_block = f"\n\n【用户划选的重点段落】\n{sel_lines}"
         current_user_content = (
-            f"【本轮授权原文证据】\n{evidence_text}\n\n【用户问题】\n{question.strip()}"
+            f"【本轮授权原文证据】\n{evidence_text}{sel_block}\n\n【用户问题】\n{question.strip()}"
         )
         messages.append(ModelPromptMessage(role="user", content=current_user_content))
 

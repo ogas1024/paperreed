@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import * as pdfjsLib from "pdfjs-dist";
+import type { SelectionDraft } from "@/features/reader/SelectionToolbar";
+import type { components } from "@/shared/api/generated/schema";
 import { registerPdfDocument, unregisterPdfDocument } from "@/shared/pdf/pdfRegistry";
+import { cssRectToNormalizedBbox } from "@/shared/reader/offsets";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   "pdfjs-dist/build/pdf.worker.min.mjs",
   import.meta.url,
 ).toString();
+
+type AnnotationDTO = components["schemas"]["AnnotationDTO"];
 
 export interface PdfHighlightTarget {
   pageNo: number;
@@ -18,6 +23,9 @@ interface PdfCanvasViewerProps {
   scale: number;
   currentPage: number;
   highlightTarget?: PdfHighlightTarget | null;
+  annotations?: AnnotationDTO[];
+  regionSelectMode?: boolean;
+  onRegionSelected?: (draft: SelectionDraft) => void;
   onPageCountReady: (count: number) => void;
   onVisiblePageChange: (pageNo: number) => void;
 }
@@ -28,6 +36,9 @@ interface PageCanvasProps {
   scale: number;
   shouldRender: boolean;
   highlightBbox?: number[] | null;
+  pageAnnotations: AnnotationDTO[];
+  regionSelectMode: boolean;
+  onRegionSelected?: (draft: SelectionDraft) => void;
 }
 
 function PdfPageCanvas({
@@ -36,9 +47,19 @@ function PdfPageCanvas({
   scale,
   shouldRender,
   highlightBbox,
+  pageAnnotations,
+  regionSelectMode,
+  onRegionSelected,
 }: PageCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 680, h: 900 });
+  const [dragRect, setDragRect] = useState<{
+    startX: number;
+    startY: number;
+    curX: number;
+    curY: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!shouldRender) return;
@@ -76,6 +97,44 @@ function PdfPageCanvas({
     };
   }, [pdfDoc, pageNumber, scale, shouldRender]);
 
+  function handleMouseDown(e: MouseEvent<HTMLDivElement>) {
+    if (!regionSelectMode || !overlayRef.current) return;
+    const rect = overlayRef.current.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    setDragRect({ startX: x, startY: y, curX: x, curY: y });
+  }
+
+  function handleMouseMove(e: MouseEvent<HTMLDivElement>) {
+    if (!dragRect || !overlayRef.current) return;
+    const rect = overlayRef.current.getBoundingClientRect();
+    setDragRect({
+      ...dragRect,
+      curX: Math.max(0, Math.min(rect.width, e.clientX - rect.left)),
+      curY: Math.max(0, Math.min(rect.height, e.clientY - rect.top)),
+    });
+  }
+
+  function handleMouseUp(e: MouseEvent<HTMLDivElement>) {
+    if (!dragRect || !overlayRef.current) return;
+    const left = Math.min(dragRect.startX, dragRect.curX);
+    const top = Math.min(dragRect.startY, dragRect.curY);
+    const width = Math.abs(dragRect.curX - dragRect.startX);
+    const height = Math.abs(dragRect.curY - dragRect.startY);
+    setDragRect(null);
+
+    const bbox = cssRectToNormalizedBbox({ left, top, width, height }, size.w, size.h);
+    if (!bbox || !onRegionSelected) return;
+    onRegionSelected({
+      carrier: "pdf_region",
+      pageNo: pageNumber,
+      bboxList: [bbox],
+      textQuote: `[图表/公式框选 p.${pageNumber}]`,
+      x: e.clientX,
+      y: e.clientY,
+    });
+  }
+
   return (
     <div
       data-page-number={pageNumber}
@@ -83,8 +142,38 @@ function PdfPageCanvas({
       className="relative mx-auto mb-4 flex items-center justify-center rounded-sm border border-border bg-card"
     >
       {shouldRender ? (
-        <div className="relative" style={{ width: size.w, height: size.h }}>
+        <div
+          ref={overlayRef}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          className={`relative select-none ${regionSelectMode ? "cursor-crosshair" : ""}`}
+          style={{ width: size.w, height: size.h }}
+        >
           <canvas ref={canvasRef} className="block" />
+
+          {/* Permanent annotation BBox overlays (never degrade in PDF view) */}
+          {pageAnnotations.map((ann) =>
+            (ann.anchor.bbox_list ?? []).map((box, bIdx) => {
+              if (box.length !== 4) return null;
+              const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = box;
+              return (
+                <div
+                  key={`${ann.id}-${bIdx}`}
+                  title={ann.comment_md || ann.anchor.text_quote}
+                  style={{
+                    left: `${x0 * 100}%`,
+                    top: `${y0 * 100}%`,
+                    width: `${Math.max((x1 - x0) * 100, 1)}%`,
+                    height: `${Math.max((y1 - y0) * 100, 1)}%`,
+                  }}
+                  className="pointer-events-none absolute rounded-xs border border-highlight/80 bg-highlight/15"
+                />
+              );
+            }),
+          )}
+
+          {/* Active citation/jump pulse BBox overlay */}
           {highlightBbox && highlightBbox.length === 4 && (() => {
             const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = highlightBbox;
             return (
@@ -96,10 +185,23 @@ function PdfPageCanvas({
                   width: `${Math.max((x1 - x0) * 100, 1)}%`,
                   height: `${Math.max((y1 - y0) * 100, 1)}%`,
                 }}
-                className="pointer-events-none absolute rounded-sm border-2 border-highlight bg-highlight/20 transition-opacity"
+                className="pointer-events-none absolute animate-pulse rounded-sm border-2 border-highlight bg-highlight/25"
               />
             );
           })()}
+
+          {/* Live region box selection rectangle */}
+          {dragRect && (
+            <div
+              style={{
+                left: Math.min(dragRect.startX, dragRect.curX),
+                top: Math.min(dragRect.startY, dragRect.curY),
+                width: Math.abs(dragRect.curX - dragRect.startX),
+                height: Math.abs(dragRect.curY - dragRect.startY),
+              }}
+              className="pointer-events-none absolute rounded-xs border-2 border-primary bg-primary/15"
+            />
+          )}
         </div>
       ) : (
         <span className="font-mono text-[12px] text-subtle-foreground">Page {pageNumber}</span>
@@ -113,6 +215,9 @@ export function PdfCanvasViewer({
   scale,
   currentPage,
   highlightTarget,
+  annotations = [],
+  regionSelectMode = false,
+  onRegionSelected,
   onPageCountReady,
   onVisiblePageChange,
 }: PdfCanvasViewerProps) {
@@ -208,8 +313,8 @@ export function PdfCanvasViewer({
     >
       {Array.from({ length: numPages }, (_, idx) => {
         const pageNo = idx + 1;
-        // Virtualize: only render viewport +/- 2 pages per Architecture §9
         const shouldRender = Math.abs(pageNo - visiblePage) <= 2;
+        const pageAnnotations = annotations.filter((a) => a.anchor.page_no === pageNo);
         return (
           <PdfPageCanvas
             key={pageNo}
@@ -222,6 +327,9 @@ export function PdfCanvasViewer({
                 ? (highlightTarget.bbox ?? null)
                 : null
             }
+            pageAnnotations={pageAnnotations}
+            regionSelectMode={regionSelectMode}
+            onRegionSelected={onRegionSelected}
           />
         );
       })}

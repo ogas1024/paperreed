@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import BigInteger, Boolean, DateTime, Integer, LargeBinary, Text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from thesis.core.db import Base
+
+
+class AiSummaryModel(Base):
+    __tablename__ = "ai_summaries"
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    doc_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    template_key: Mapped[str] = mapped_column(Text, nullable=False, default="default_5")
+    abstract_md: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    keywords_json: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    contributions_md: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    method_md: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    experiments_md: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    takeaways_md: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    citations_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, default=list
+    )
+    source_revision_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    model_used: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_manually_edited: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    revision: Mapped[int] = mapped_column(BigInteger, nullable=False, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class MarkdownNoteModel(Base):
+    __tablename__ = "markdown_notes"
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    scope_type: Mapped[str] = mapped_column(Text, nullable=False)
+    doc_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    project_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    file_rel_path: Mapped[str] = mapped_column(Text, nullable=False)
+    content_sha256: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    search_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

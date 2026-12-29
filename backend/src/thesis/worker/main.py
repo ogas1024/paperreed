@@ -23,7 +23,13 @@ logger = logging.getLogger("thesis.worker")
 _running = True
 
 CPU_KINDS: list[TaskKind] = ["parse_l0", "build_chunks", "publish_revision"]
-IO_KINDS: list[TaskKind] = ["arxiv_fetch", "parse_l1", "embed_chunks"]
+IO_KINDS: list[TaskKind] = [
+    "arxiv_fetch",
+    "parse_l1",
+    "embed_chunks",
+    "generate_summary",
+    "generate_brief",
+]
 LEASE_RENEW_INTERVAL_SEC = 20.0
 RECOVER_INTERVAL_SEC = 60.0
 
@@ -194,6 +200,39 @@ class WorkerRunner:
             if doc_id is None:
                 raise DomainError("INVALID_TASK", "arxiv_fetch missing doc_id")
             await self._container.ingestion.execute_arxiv_fetch(
+                actor,
+                doc_id=doc_id,
+                task_id=ref.task_id,
+                fence=ref.fence,
+            )
+            return
+
+        if kind == "generate_summary":
+            if doc_id is None:
+                raise DomainError("INVALID_TASK", "generate_summary missing doc_id")
+            raw_sections = target.get("sections")
+            sections_list = (
+                [str(s) for s in cast(list[object], raw_sections)]
+                if isinstance(raw_sections, list)
+                else None
+            )
+            raw_base_rev = target.get("base_revision", 0)
+            base_rev = int(raw_base_rev) if isinstance(raw_base_rev, (int, float, str)) else 0
+            await self._container.summary.execute_generate_summary(
+                actor,
+                doc_id=doc_id,
+                task_id=ref.task_id,
+                fence=ref.fence,
+                base_revision=base_rev,
+                sections=sections_list,
+                force_overwrite=bool(target.get("force_overwrite", False)),
+            )
+            return
+
+        if kind == "generate_brief":
+            if doc_id is None:
+                raise DomainError("INVALID_TASK", "generate_brief missing doc_id")
+            await self._container.summary.execute_generate_brief(
                 actor,
                 doc_id=doc_id,
                 task_id=ref.task_id,

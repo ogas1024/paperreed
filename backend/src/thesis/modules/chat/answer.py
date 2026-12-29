@@ -360,6 +360,7 @@ class AnswerService:
             allowed_doc_ids=frozenset(ctx.scope.allowed_doc_ids),
             history=ctx.history,
             evidence=registry.items,
+            selected_anchor_quotes=ctx.selected_anchor_quotes,
             temperature=ctx.temperature,
             purpose=purpose,
         )

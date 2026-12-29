@@ -184,6 +184,22 @@ class FakeModelGateway:
                 if key in q:
                     return f'{{"terms": {terms!r}}}'.replace("'", '"')
             return '{"terms": ["frequency decomposition", "PSNR", "ablation"]}'
+        if prompt.purpose == "summary":
+            return (
+                '{"abstract_md": "本文提出频域分解网络 FRBNet 用于低光图像增强。", '
+                '"keywords": ["低光增强", "频域分解", "2D-DFT"], '
+                '"contributions_md": "- 提出 2D-DFT 频域分解模块\\n'
+                '- 消融实验证明 PSNR 提升 0.83 dB", '
+                '"method_md": "核心采用 $F(u,v) = \\\\text{DFT}(I)$ 进行高低频分离重建。", '
+                '"experiments_md": "在 LOL 数据集上 PSNR 达到 24.15 dB，消融提升 +0.83 dB。", '
+                '"takeaways_md": "可将频域高低频解耦思路迁移至医学低照度影像任务。", '
+                '"ai_brief_zh": "提出基于 2D-DFT 频域分解的低光增强网络 FRBNet，'
+                '在 LOL 上实现 +0.83 dB 消融增益。", '
+                '"citations": [{"section": "experiments_md", "block_index": 1, '
+                '"label": "消融结果", "quote": "PSNR"}]}'
+            )
+        if prompt.purpose == "brief":
+            return "提出基于 2D-DFT 频域分解的低光增强网络，在 LOL 基准上显著提升 PSNR。"
         if self.answer_text is not None:
             return self.answer_text
         user_content = prompt.messages[-1].content

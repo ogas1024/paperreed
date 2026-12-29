@@ -1,20 +1,41 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw, Send, Square } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  RefreshCw,
+  Send,
+  Square,
+  X,
+} from "lucide-react";
 import { consumeTurnEventStream, parseCitationSegments } from "@/features/chat/sse";
 import { apiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/generated/schema";
 import { Badge, Button } from "@/shared/ui";
+import type { PendingAnchorDraft } from "@/shared/workspace/store";
 
 type CitationDTO = components["schemas"]["CitationDTO"];
 type TurnEvidenceDTO = components["schemas"]["TurnEvidenceDTO"];
+
+export interface CitationJumpTarget {
+  pageNo: number;
+  bbox?: number[] | null;
+  blockId?: string | null;
+  precision?: "exact" | "block" | "page" | "unresolved";
+}
 
 interface ReaderChatSidebarProps {
   docId: string;
   aiReady: boolean;
   embeddingReady: boolean;
   vectorStatus: string;
-  onJumpToCitation: (pageNo: number, bbox?: number[] | null) => void;
+  pendingAnchors?: PendingAnchorDraft[];
+  onRemovePendingAnchor?: (anchorId: string) => void;
+  onClearPendingAnchors?: () => void;
+  onJumpToCitation: (target: CitationJumpTarget) => void;
 }
 
 export function ReaderChatSidebar({
@@ -22,6 +43,9 @@ export function ReaderChatSidebar({
   aiReady,
   embeddingReady,
   vectorStatus,
+  pendingAnchors = [],
+  onRemovePendingAnchor,
+  onClearPendingAnchors,
   onJumpToCitation,
 }: ReaderChatSidebarProps) {
   const queryClient = useQueryClient();
@@ -32,6 +56,8 @@ export function ReaderChatSidebar({
   const [streamModeActual, setStreamModeActual] = useState<string | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [expandedEvidenceTurn, setExpandedEvidenceTurn] = useState<string | null>(null);
+  const [hoveredCitationKey, setHoveredCitationKey] = useState<string | null>(null);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const sessionsQuery = useQuery({
@@ -123,11 +149,17 @@ export function ReaderChatSidebar({
 
     try {
       const sid = await ensureSession();
+      const selectedIds = pendingAnchors.map((a) => a.anchorId);
       const { data: turnCreated, error } = await apiClient.POST(
         "/api/v1/sessions/{session_id}/turns",
         {
           params: { path: { session_id: sid } },
-          body: { question: trimmed, retrieval_method: "hybrid", top_k: 6 },
+          body: {
+            question: trimmed,
+            retrieval_method: "hybrid",
+            top_k: 6,
+            selected_anchor_ids: selectedIds,
+          },
         },
       );
       if (error || !turnCreated) {
@@ -136,6 +168,7 @@ export function ReaderChatSidebar({
       }
 
       setQuestion("");
+      onClearPendingAnchors?.();
       setStreamingTurnId(turnCreated.turn_id);
       setStreamingText("");
       setStreamModeActual(turnCreated.retrieval_mode_planned);
@@ -186,7 +219,12 @@ export function ReaderChatSidebar({
 
   function handleCitationClick(turnId: string, refNumber: number, citation?: CitationDTO) {
     if (citation && citation.status === "valid" && citation.page_no) {
-      onJumpToCitation(citation.page_no, citation.bbox);
+      onJumpToCitation({
+        pageNo: citation.page_no,
+        bbox: citation.bbox,
+        blockId: citation.block_id,
+        precision: citation.block_id ? "block" : "page",
+      });
       return;
     }
     void apiClient
@@ -195,9 +233,24 @@ export function ReaderChatSidebar({
       })
       .then(({ data }) => {
         if (data && data.status === "valid" && data.page_no) {
-          onJumpToCitation(data.page_no, data.bbox);
+          onJumpToCitation({
+            pageNo: data.page_no,
+            bbox: data.bbox,
+            blockId: data.block_id,
+            precision: data.precision ?? undefined,
+          });
         }
       });
+  }
+
+  async function handleCopyRawMarkdown(msgId: string, rawMarkdown: string) {
+    try {
+      await navigator.clipboard.writeText(rawMarkdown);
+      setCopiedMsgId(msgId);
+      setTimeout(() => setCopiedMsgId((cur) => (cur === msgId ? null : cur)), 1800);
+    } catch {
+      // Clipboard fallback ignored in non-secure test contexts
+    }
   }
 
   const turnsById = useMemo(() => {
@@ -211,11 +264,11 @@ export function ReaderChatSidebar({
   const messages = detailQuery.data?.messages ?? [];
 
   return (
-    <aside className="flex h-[calc(100vh-80px)] w-[380px] shrink-0 flex-col border-l border-border bg-card">
+    <aside className="flex h-full min-w-0 flex-col bg-card">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-border bg-surface px-3 py-2">
         <div className="flex items-center gap-2">
-          <span className="text-[13px] font-semibold text-foreground">固定 RAG 问答</span>
+          <span className="text-[13px] font-semibold text-foreground">论文问答 Chat</span>
           <Badge variant="neutral" className="text-[11px]">
             仅当前论文
           </Badge>
@@ -260,7 +313,7 @@ export function ReaderChatSidebar({
       <div className="flex-1 space-y-3 overflow-y-auto px-3 py-3 text-[13px]">
         {messages.length === 0 && !streamingTurnId && (
           <p className="py-8 text-center text-[12px] text-subtle-foreground">
-            用中文或英文针对当前论文提问，点击回答中的 [1] 引文将直接跳转至对应 PDF 物理页。
+            用中文或英文针对当前论文提问，或划选多处段落点击「+ 引用到 Chat」组合提问；点击回答中的 [1] 引文可悬浮预览并精准回跳。
           </p>
         )}
 
@@ -298,68 +351,120 @@ export function ReaderChatSidebar({
                         return (
                           <span
                             key={idx}
-                            title="无效引用（不在本轮证据账本内）"
-                            className="mx-0.5 inline-flex items-center rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-subtle-foreground line-through"
+                            data-testid="invalid-citation"
+                            title="无效或越界引文编号（已禁用跳转）"
+                            className="mx-0.5 inline-flex cursor-not-allowed items-center rounded-sm border border-destructive/40 bg-destructive/10 px-1 font-mono text-[11px] text-destructive"
                           >
-                            {seg.text} 无效引用
+                            [{refNo}]
                           </span>
                         );
                       }
+                      const hoverKey = `${msg.id}-${refNo}-${idx}`;
                       return (
-                        <button
+                        <span
                           key={idx}
-                          type="button"
-                          title={
-                            cite?.page_no
-                              ? `跳转至 p.${cite.page_no}：${(cite.snippet ?? "").slice(0, 80)}`
-                              : "跳转至原文"
+                          className="relative inline-block"
+                          onMouseEnter={() => setHoveredCitationKey(hoverKey)}
+                          onMouseLeave={() =>
+                            setHoveredCitationKey((cur) => (cur === hoverKey ? null : cur))
                           }
-                          onClick={() => handleCitationClick(msg.turn_id, refNo, cite)}
-                          className="mx-0.5 inline-flex cursor-pointer items-center rounded bg-highlight-soft px-1.5 py-0.5 font-mono text-[11px] font-medium text-primary hover:bg-primary hover:text-primary-foreground"
                         >
-                          {seg.text}
-                          {cite?.page_no ? ` p.${cite.page_no}` : ""}
-                        </button>
+                          <button
+                            type="button"
+                            data-testid="valid-citation"
+                            onClick={() => handleCitationClick(msg.turn_id, refNo, cite)}
+                            className="mx-0.5 inline-flex items-center rounded-sm border border-primary/30 bg-highlight-soft px-1 font-mono text-[11px] font-medium text-primary hover:bg-primary hover:text-primary-foreground"
+                          >
+                            [{refNo}]
+                          </button>
+                          {hoveredCitationKey === hoverKey && cite && (
+                            <div
+                              role="tooltip"
+                              className="absolute bottom-full left-0 z-30 mb-1.5 w-64 rounded-md border border-border-strong bg-card p-2.5 text-left text-[11.5px] shadow-popover"
+                            >
+                              <div className="mb-1 flex items-center justify-between font-mono text-[10.5px] text-primary">
+                                <span className="truncate">{cite.doc_title ?? "当前论文"}</span>
+                                <span className="shrink-0">p.{cite.page_no ?? "?"}</span>
+                              </div>
+                              <p className="line-clamp-4 leading-snug text-muted-foreground">
+                                {cite.snippet ?? "点击跳转定位原文"}
+                              </p>
+                            </div>
+                          )}
+                        </span>
                       );
                     })}
                   </div>
 
-                  {turn && evidenceList.length > 0 && (
-                    <div className="mt-2 border-t border-border pt-2">
+                  {/* Message footer: Raw Markdown copy channel (V11①) + Evidence toggle */}
+                  <div className="mt-2 flex items-center justify-between border-t border-border pt-1.5">
+                    {evidenceList.length > 0 ? (
                       <button
                         type="button"
                         onClick={() =>
                           setExpandedEvidenceTurn(isExpanded ? null : msg.turn_id)
                         }
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                        className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
                       >
                         {isExpanded ? (
                           <ChevronDown className="size-3" />
                         ) : (
                           <ChevronRight className="size-3" />
                         )}
-                        本轮证据账本（{evidenceList.length} 条）
+                        查看本轮召回证据 ({evidenceList.length})
                       </button>
-                      {isExpanded && (
-                        <div className="mt-1.5 space-y-1.5">
-                          {evidenceList.map((ev) => (
-                            <button
-                              key={ev.ref_number}
-                              type="button"
-                              onClick={() => {
-                                if (ev.page_no) onJumpToCitation(ev.page_no, ev.bbox);
-                              }}
-                              className="block w-full rounded border border-border bg-card p-2 text-left text-[11px] hover:border-border-strong"
-                            >
-                              <div className="mb-0.5 flex items-center justify-between font-mono text-primary">
-                                <span>[{ev.ref_number}]</span>
-                                <span>{ev.page_no ? `p.${ev.page_no}` : ""}</span>
-                              </div>
-                              <p className="line-clamp-3 text-muted-foreground">{ev.snippet}</p>
-                            </button>
-                          ))}
-                        </div>
+                    ) : (
+                      <span />
+                    )}
+
+                    <button
+                      type="button"
+                      data-testid="copy-raw-markdown"
+                      onClick={() => void handleCopyRawMarkdown(msg.id, msg.content_md)}
+                      className="inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                      title="复制包含 LaTeX 源码的原始 Markdown"
+                    >
+                      {copiedMsgId === msg.id ? (
+                        <>
+                          <Check className="size-3 text-success" />
+                          已复制 MD
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="size-3" />
+                          复制 Markdown
+                        </>
                       )}
+                    </button>
+                  </div>
+
+                  {isExpanded && evidenceList.length > 0 && (
+                    <div className="mt-1.5 space-y-1.5">
+                      {evidenceList.map((ev) => (
+                        <button
+                          key={ev.ref_number}
+                          type="button"
+                          onClick={() => {
+                            if (ev.page_no) {
+                              onJumpToCitation({
+                                pageNo: ev.page_no,
+                                bbox: ev.bbox,
+                                blockId: ev.block_id,
+                                precision: ev.block_id ? "block" : "page",
+                              });
+                            }
+                          }}
+                          className="block w-full rounded-sm border border-border bg-card p-2 text-left text-[11px] hover:border-primary"
+                        >
+                          <div className="flex items-center justify-between font-mono text-primary">
+                            <span>
+                              [{ev.ref_number}] p.{ev.page_no ?? "?"}
+                            </span>
+                            <span className="text-subtle-foreground">{ev.source_tool}</span>
+                          </div>
+                          <p className="mt-1 line-clamp-3 text-muted-foreground">{ev.snippet}</p>
+                        </button>
+                      ))}
                     </div>
                   )}
                 </>
@@ -369,49 +474,86 @@ export function ReaderChatSidebar({
         })}
 
         {streamingTurnId && (
-          <div className="rounded-lg border border-border bg-background px-3 py-2.5 text-foreground">
+          <div className="rounded-lg border border-primary/30 bg-background px-3 py-2.5 text-foreground">
             <p className="whitespace-pre-wrap leading-relaxed">
-              {streamingText || "正在检索本篇原文并生成回答..."}
+              {streamingText || "正在检索原文并生成回答..."}
             </p>
           </div>
         )}
 
         {streamError && (
-          <div className="rounded-md border border-destructive/30 bg-card px-3 py-2 text-[12px] text-destructive">
+          <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
             {streamError}
           </div>
         )}
       </div>
 
-      {/* Composer */}
-      <form onSubmit={handleSubmit} className="border-t border-border bg-surface p-2.5">
+      {/* Pending temporary selection drafts (RDR-002 / V08, separate from permanent annotations) */}
+      {pendingAnchors.length > 0 && (
+        <div className="border-t border-border bg-surface px-3 py-2">
+          <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
+            <span>已附带临时选区 ({pendingAnchors.length})</span>
+            <button
+              type="button"
+              onClick={onClearPendingAnchors}
+              className="text-primary hover:underline"
+            >
+              清空
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {pendingAnchors.map((a) => (
+              <span
+                key={a.anchorId}
+                className="inline-flex max-w-full items-center gap-1 rounded-sm border border-border bg-card px-2 py-0.5 text-[11px]"
+              >
+                <span className="font-mono text-primary">p.{a.pageNo}</span>
+                <span className="max-w-[160px] truncate text-foreground">{a.textQuote}</span>
+                <button
+                  type="button"
+                  onClick={() => onRemovePendingAnchor?.(a.anchorId)}
+                  className="text-muted-foreground hover:text-foreground"
+                  aria-label="移除选区引用"
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Input form */}
+      <form onSubmit={(e) => void handleSubmit(e)} className="border-t border-border bg-surface p-2.5">
         <div className="flex items-end gap-2">
           <textarea
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder={aiReady ? "针对当前论文提问（支持中问英）..." : "模型未配置..."}
+            placeholder={aiReady ? "针对本文提问（中英文均可）..." : "请先配置对话模型..."}
             rows={2}
-            disabled={!aiReady || Boolean(streamingTurnId)}
-            className="flex-1 resize-none rounded-md border border-border bg-card px-2.5 py-1.5 text-[13px] text-foreground placeholder:text-subtle-foreground focus:border-primary focus:outline-none disabled:opacity-60"
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void handleSubmit(e);
-              }
-            }}
+            disabled={Boolean(streamingTurnId)}
+            className="flex-1 resize-none rounded-md border border-border bg-card px-2.5 py-1.5 text-[13px] text-foreground placeholder:text-subtle-foreground focus:border-primary focus:outline-none"
           />
           {streamingTurnId ? (
-            <Button type="button" size="sm" variant="secondary" onClick={() => void handleStop()}>
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              className="h-8 shrink-0 px-2.5"
+              onClick={() => void handleStop()}
+            >
               <Square className="size-3.5" />
+              停止
             </Button>
           ) : (
             <Button
               type="submit"
               size="sm"
-              disabled={!aiReady || !question.trim()}
-              aria-label="发送提问"
+              className="h-8 shrink-0 px-2.5"
+              disabled={!question.trim()}
             >
               <Send className="size-3.5" />
+              提问
             </Button>
           )}
         </div>

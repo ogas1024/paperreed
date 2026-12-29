@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertCircle,
   ArrowLeft,
   BookOpen,
   ExternalLink,
+  FileText,
   Plus,
   RefreshCw,
   Save,
   Trash2,
   Upload,
 } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
+import { SummaryCard } from "@/features/details/SummaryCard";
 import { apiClient, attachDocumentPdf } from "@/shared/api/client";
 import type { components } from "@/shared/api/generated/schema";
+import { useWorkspaceStore } from "@/shared/workspace/store";
 import {
   Badge,
   Button,
@@ -29,7 +31,9 @@ type LinkItem = components["schemas"]["DocumentLinkDTO"];
 
 export function DetailsPage() {
   const { docId } = useParams<{ docId: string }>();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const openTab = useWorkspaceStore((s) => s.openTab);
   const attachInputRef = useRef<HTMLInputElement | null>(null);
 
   const docQuery = useQuery({
@@ -57,6 +61,50 @@ export function DetailsPage() {
       return data;
     },
   });
+
+  const notesQuery = useQuery({
+    queryKey: ["notes", "doc", docId],
+    enabled: Boolean(docId),
+    queryFn: async () => {
+      if (!docId) return [];
+      const { data, error } = await apiClient.GET("/api/v1/notes", {
+        params: { query: { doc_id: docId } },
+      });
+      if (error || !data) return [];
+      return data.items;
+    },
+  });
+
+  const createNoteMutation = useMutation({
+    mutationFn: async () => {
+      if (!docId) throw new Error("Missing docId");
+      const { data, error } = await apiClient.POST("/api/v1/notes", {
+        body: {
+          scope_type: "document",
+          doc_id: docId,
+          title: "精读笔记",
+          body_md: `# ${docQuery.data?.title ?? "精读笔记"}\n\n`,
+        },
+      });
+      if (error || !data) throw new Error("创建笔记失败");
+      return data;
+    },
+    onSuccess: (created) => {
+      void queryClient.invalidateQueries({ queryKey: ["notes", "doc", docId] });
+      void navigate(`/notes/${created.id}`);
+    },
+  });
+
+  useEffect(() => {
+    if (docId && docQuery.data) {
+      openTab({
+        tabId: `paper:${docId}`,
+        route: `/papers/${docId}`,
+        title: docQuery.data.title,
+        kind: "paper",
+      });
+    }
+  }, [docId, docQuery.data, openTab]);
 
   const [title, setTitle] = useState("");
   const [titleZh, setTitleZh] = useState("");
@@ -437,7 +485,10 @@ export function DetailsPage() {
         </CardContent>
       </Card>
 
-      {/* Parse Revisions & Offline AI notice */}
+      {/* AI Structured Summary (DOC-002 / V05) */}
+      <SummaryCard docId={doc.id} canGenerate={Boolean(doc.active_revision_id)} />
+
+      {/* Parse Revisions & Document Markdown Notes */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
@@ -471,16 +522,46 @@ export function DetailsPage() {
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="flex items-center gap-2 text-[15px]">
-              <AlertCircle className="size-4 text-warning" />
-              AI 速览与问答状态
+              <FileText className="size-4 text-primary" />
+              论文个人 Markdown 笔记 ({(notesQuery.data ?? []).length})
             </CardTitle>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={createNoteMutation.isPending}
+              onClick={() => createNoteMutation.mutate()}
+            >
+              <Plus className="size-3.5" />
+              新建笔记
+            </Button>
           </CardHeader>
-          <CardContent className="text-[13px] text-muted-foreground">
-            <p>
-              AI 速览（DOC-002）与混合检索问答（RAG-001/002）将在 Slice 2/3 启用。在未配置外部模型或离线环境下，原件 PDF 阅读与元数据管理均保持完全可用。
-            </p>
+          <CardContent className="text-[12.5px]">
+            {(notesQuery.data ?? []).length === 0 ? (
+              <p className="text-muted-foreground">
+                暂无个人笔记。点击右上角「新建笔记」，或在 Reader 三栏工作台中边读边记。
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-1.5">
+                {(notesQuery.data ?? []).map((n) => (
+                  <li
+                    key={n.id}
+                    className="flex items-center justify-between rounded-md border border-border bg-background px-3 py-2"
+                  >
+                    <Link
+                      to={`/notes/${n.id}`}
+                      className="truncate font-medium text-foreground hover:text-primary"
+                    >
+                      {n.title}
+                    </Link>
+                    <span className="shrink-0 font-mono text-[11px] text-subtle-foreground">
+                      {n.size_bytes} B
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </CardContent>
         </Card>
       </div>

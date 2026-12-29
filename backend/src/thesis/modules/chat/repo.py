@@ -10,6 +10,7 @@ from thesis.modules.chat.models import (
     ChatSessionModel,
     ChatTurnModel,
     CitationModel,
+    MessageAnchorModel,
     ToolEventModel,
     TurnDocumentModel,
     TurnEvidenceModel,
@@ -200,5 +201,21 @@ class ChatRepo:
                 CitationModel.turn_id == turn_id,
             )
             .order_by(CitationModel.ref_number.asc())
+        )
+        return list(ts.raw.execute(stmt).scalars().all())
+
+    def insert_message_anchors(self, ts: TenantSession, rows: list[MessageAnchorModel]) -> None:
+        if rows:
+            ts.raw.add_all(rows)
+            ts.raw.flush()
+
+    def list_message_anchors(self, ts: TenantSession, message_id: UUID) -> list[MessageAnchorModel]:
+        stmt = (
+            select(MessageAnchorModel)
+            .where(
+                MessageAnchorModel.user_id == ts.actor.user_id,
+                MessageAnchorModel.message_id == message_id,
+            )
+            .order_by(MessageAnchorModel.seq.asc())
         )
         return list(ts.raw.execute(stmt).scalars().all())

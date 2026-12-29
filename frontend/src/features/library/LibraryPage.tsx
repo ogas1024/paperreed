@@ -281,6 +281,11 @@ export function LibraryPage() {
                       <span className="text-primary">{(doc.links ?? []).length} 个外链</span>
                     )}
                   </div>
+                  {doc.ai_brief_zh && (
+                    <p className="mt-1.5 rounded-sm bg-surface px-2.5 py-1.5 text-[12.5px] leading-relaxed text-foreground/90">
+                      {doc.ai_brief_zh}
+                    </p>
+                  )}
                   {doc.quick_note && (
                     <p className="mt-1.5 text-[12px] text-foreground/85">{doc.quick_note}</p>
                   )}

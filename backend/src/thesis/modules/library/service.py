@@ -881,6 +881,15 @@ class LibraryService:
             rows = self._repo.list_all_active_documents(ts)
             return [_to_document_dto(r) for r in rows]
 
+    def set_ai_brief_zh(self, actor: Actor, doc_id: UUID, brief_zh: str) -> None:
+        with open_tenant_session(self._factory, actor) as ts:
+            doc = self._repo.get_document(ts, doc_id)
+            if doc is None:
+                raise DomainError("NOT_FOUND", "Document not found", status_code=404)
+            doc.ai_brief_zh = brief_zh.strip()[:600]
+            doc.updated_at = utc_now()
+            ts.raw.flush()
+
     def resolve_pdf_path(self, actor: Actor, doc_id: UUID) -> Path:
         info = self.get_document_file_info(actor, doc_id)
         if not info.pdf_rel_path:

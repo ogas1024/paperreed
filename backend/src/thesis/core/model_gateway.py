@@ -33,7 +33,7 @@ class ModelPromptMessage:
 class ModelPromptRequest:
     """Typed prompt payload constructed exclusively by PromptAssembler (I6)."""
 
-    purpose: Literal["chat_answer", "query_expansion", "eval_answer"]
+    purpose: Literal["chat_answer", "query_expansion", "eval_answer", "summary", "brief"]
     messages: tuple[ModelPromptMessage, ...]
     temperature: float = 0.0
     max_tokens: int | None = None

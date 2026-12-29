@@ -27,12 +27,14 @@ from thesis.core.events import (
     TurnTerminalPayload,
 )
 from thesis.core.storage import DomainError, new_id, utc_now
+from thesis.modules.anchoring.service import AnchoringService
 from thesis.modules.chat.answer import AnswerService
 from thesis.modules.chat.models import (
     ChatMessageModel,
     ChatSessionModel,
     ChatTurnModel,
     CitationModel,
+    MessageAnchorModel,
     ToolEventModel,
     TurnDocumentModel,
     TurnEvidenceModel,
@@ -102,11 +104,13 @@ class ChatService:
         library_service: LibraryService,
         scope_resolver: ScopeResolver,
         answer_service: AnswerService,
+        anchoring_service: AnchoringService | None = None,
     ) -> None:
         self._factory = session_factory
         self._library = library_service
         self._scope_resolver = scope_resolver
         self._answer = answer_service
+        self._anchoring = anchoring_service
         self._repo = ChatRepo()
         self._active_turns: dict[UUID, _ActiveTurnState] = {}
 
@@ -295,14 +299,28 @@ class ChatService:
                 if t.status != "completed":
                     continue
                 msgs = self._repo.list_messages_for_turn(ts, t.id)
-                user_msg = next((m.content_md for m in msgs if m.role == "user"), None)
-                asst_msg = next((m.content_md for m in msgs if m.role == "assistant"), None)
-                if user_msg is None or asst_msg is None:
+                user_row = next((m for m in msgs if m.role == "user"), None)
+                asst_row = next((m for m in msgs if m.role == "assistant"), None)
+                if user_row is None or asst_row is None:
                     continue
                 evs = self._repo.list_evidence(ts, t.id)
                 tools = self._repo.list_tool_events(ts, t.id)
+                msg_anchors = self._repo.list_message_anchors(ts, user_row.id)
                 ev_docs = frozenset(e.doc_id for e in evs if e.doc_id is not None)
                 tool_docs = frozenset(did for te in tools for did in (te.source_doc_ids or []))
+                anchor_doc_ids: set[UUID] = set()
+                anchor_quotes_list: list[tuple[UUID, str]] = []
+                if msg_anchors and self._anchoring is not None:
+                    a_dtos = self._anchoring.get_anchors_by_ids(
+                        actor, [ma.anchor_id for ma in msg_anchors]
+                    )
+                    by_id = {a.id: a for a in a_dtos}
+                    for ma in msg_anchors:
+                        a = by_id.get(ma.anchor_id)
+                        if a is not None:
+                            anchor_doc_ids.add(a.doc_id)
+                            if a.text_quote:
+                                anchor_quotes_list.append((a.doc_id, a.text_quote))
                 records.append(
                     HistoricalTurnRecord(
                         turn_id=t.id,
@@ -310,9 +328,10 @@ class ChatService:
                         allowed_doc_ids=frozenset(t.allowed_doc_ids or []),
                         evidence_doc_ids=ev_docs,
                         tool_source_doc_ids=tool_docs,
-                        anchor_doc_ids=frozenset(),
-                        user_question=user_msg,
-                        assistant_answer=asst_msg,
+                        anchor_doc_ids=frozenset(anchor_doc_ids),
+                        user_question=user_row.content_md,
+                        assistant_answer=asst_row.content_md,
+                        anchor_quotes=tuple(anchor_quotes_list),
                     )
                 )
             return tuple(records)
@@ -339,8 +358,31 @@ class ChatService:
         )
 
         history = self._load_history(actor, session_id)
+        selected_anchor_quotes: list[tuple[UUID, str]] = []
+        valid_anchor_ids: list[UUID] = []
+        if req.selected_anchor_ids:
+            if self._anchoring is None:
+                raise DomainError("SERVICE_NOT_CONFIGURED", "AnchoringService unavailable", 500)
+            allowed_set = set(resolved.scope.allowed_doc_ids)
+            anchors = self._anchoring.get_anchors_by_ids(actor, req.selected_anchor_ids)
+            by_id = {a.id: a for a in anchors}
+            for aid in req.selected_anchor_ids:
+                a = by_id.get(aid)
+                if a is None:
+                    raise DomainError("NOT_FOUND", "Selected anchor not found", status_code=404)
+                if allowed_set and a.doc_id not in allowed_set:
+                    raise DomainError(
+                        "ANCHOR_OUT_OF_SCOPE",
+                        "Selected anchor belongs to a document outside current turn scope",
+                        status_code=400,
+                    )
+                valid_anchor_ids.append(a.id)
+                if a.text_quote:
+                    selected_anchor_quotes.append((a.doc_id, a.text_quote))
+
         now = utc_now()
         turn_id = new_id()
+        user_msg_id = new_id()
         model_slot = req.model_slot or default_slot
         work_depth = req.work_depth or default_depth
 
@@ -390,7 +432,7 @@ class ChatService:
             self._repo.create_message(
                 ts,
                 ChatMessageModel(
-                    id=new_id(),
+                    id=user_msg_id,
                     user_id=actor.user_id,
                     session_id=session_id,
                     turn_id=turn_id,
@@ -400,6 +442,19 @@ class ChatService:
                     created_at=now,
                 ),
             )
+            if valid_anchor_ids:
+                self._repo.insert_message_anchors(
+                    ts,
+                    [
+                        MessageAnchorModel(
+                            user_id=actor.user_id,
+                            message_id=user_msg_id,
+                            seq=idx + 1,
+                            anchor_id=aid,
+                        )
+                        for idx, aid in enumerate(valid_anchor_ids)
+                    ],
+                )
             sess.updated_at = now
             if sess.title_is_auto and t_seq == 1:
                 sess.title = req.question.strip()[:48]
@@ -418,6 +473,7 @@ class ChatService:
             allow_degrade=True,
             temperature=0.0,
             history=history,
+            selected_anchor_quotes=tuple(selected_anchor_quotes),
         )
         self._active_turns[turn_id] = _ActiveTurnState(
             turn_id=turn_id, user_id=actor.user_id, ctx=ctx
@@ -768,6 +824,9 @@ class ChatService:
             if docs:
                 doc_title = docs[0].title
 
+        precision: Literal["exact", "block", "page", "unresolved"] = (
+            "block" if ev.block_id is not None else "page"
+        )
         return CitationLocateResponse(
             turn_id=turn_id,
             ref_number=ref_number,
@@ -779,4 +838,5 @@ class ChatService:
             page_no=ev.page_no,
             bbox=list(ev.bbox_json) if ev.bbox_json else None,
             snippet=ev.snippet,
+            precision=precision,
         )

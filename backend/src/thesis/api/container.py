@@ -10,6 +10,7 @@ from thesis.core.config import Settings
 from thesis.core.db import build_engine, build_session_factory
 from thesis.core.model_gateway import HttpModelGateway, ModelGatewayProtocol
 from thesis.core.storage import TenantStorage
+from thesis.modules.anchoring.resolver import ResolvableBlock
 from thesis.modules.anchoring.service import AnchoringService
 from thesis.modules.chat.answer import AnswerService
 from thesis.modules.chat.scope import ScopeResolver
@@ -18,6 +19,7 @@ from thesis.modules.evaluation.service import EvaluationService
 from thesis.modules.identity.service import IdentityService
 from thesis.modules.indexing.service import IndexService
 from thesis.modules.library.service import IngestionService, LibraryService
+from thesis.modules.notes.service import NoteService, SummaryService
 from thesis.modules.parsing.service import ParsingService
 from thesis.modules.retrieval.service import RetrievalService
 from thesis.modules.tasks.service import TaskService
@@ -40,6 +42,8 @@ class ServiceContainer:
     retrieval: RetrievalService
     answer: AnswerService
     chat: ChatService
+    summary: SummaryService
+    notes: NoteService
     evaluation: EvaluationService
 
     def check_database(self) -> bool:
@@ -78,7 +82,6 @@ def build_container(
         http_transport=model_http_transport,
     )
     tasks = TaskService(session_factory=session_factory)
-    anchoring = AnchoringService()
     ingestion = IngestionService(
         session_factory=session_factory,
         settings=settings,
@@ -93,6 +96,12 @@ def build_container(
         storage=storage,
         identity_service=identity,
     )
+    anchoring = AnchoringService(
+        session_factory=session_factory,
+        storage=storage,
+        identity_service=identity,
+        library_service=library,
+    )
     parsing = ParsingService(
         session_factory=session_factory,
         storage=storage,
@@ -103,6 +112,18 @@ def build_container(
         allow_private=settings.outbound_allow_private,
         l1_http_transport=l1_http_transport or model_http_transport,
         l1_poll_interval_sec=l1_poll_interval_sec,
+    )
+    anchoring.set_block_loader(
+        lambda actor, rev_id: [
+            ResolvableBlock(
+                block_id=b.id,
+                page_no=b.page_no,
+                order_index=b.order_index,
+                bbox=list(b.bbox),
+                text_en=b.text_en,
+            )
+            for b in parsing.get_blocks_for_revision(actor, rev_id)
+        ]
     )
     indexing = IndexService(
         session_factory=session_factory,
@@ -134,6 +155,22 @@ def build_container(
         library_service=library,
         scope_resolver=scope_resolver,
         answer_service=answer,
+        anchoring_service=anchoring,
+    )
+    summary = SummaryService(
+        session_factory=session_factory,
+        identity_service=identity,
+        library_service=library,
+        parsing_service=parsing,
+        anchoring_service=anchoring,
+        task_service=tasks,
+        model_gateway=gateway,
+    )
+    notes = NoteService(
+        session_factory=session_factory,
+        storage=storage,
+        identity_service=identity,
+        library_service=library,
     )
     evaluation = EvaluationService(
         session_factory=session_factory,
@@ -163,5 +200,7 @@ def build_container(
         retrieval=retrieval,
         answer=answer,
         chat=chat,
+        summary=summary,
+        notes=notes,
         evaluation=evaluation,
     )

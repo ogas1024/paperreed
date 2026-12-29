@@ -129,6 +129,7 @@ class TurnCreateRequest(StrictDTO):
     work_depth: WorkDepth | None = None
     retrieval_method: RetrievalMethod = "hybrid"
     top_k: int = Field(default=6, ge=1, le=20)
+    selected_anchor_ids: list[UUID] = Field(default_factory=list[UUID], max_length=20)
     viewport: dict[str, Any] | None = None
 
 
@@ -159,6 +160,7 @@ class CitationLocateResponse(StrictDTO):
     page_no: int | None = None
     bbox: list[float] | None = None
     snippet: str | None = None
+    precision: Literal["exact", "block", "page", "unresolved"] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,3 +208,4 @@ class TurnExecutionContext:
     allow_degrade: bool = True
     temperature: float = 0.0
     history: tuple[HistoricalTurnRecord, ...] = ()
+    selected_anchor_quotes: tuple[tuple[UUID, str], ...] = ()

@@ -6,6 +6,7 @@ import { SetupPage } from "@/features/auth/SetupPage";
 import { useAuthMe, useSetupStatus } from "@/features/auth/useAuth";
 import { DetailsPage } from "@/features/details/DetailsPage";
 import { LibraryPage } from "@/features/library/LibraryPage";
+import { NotePage } from "@/features/notes/NotePage";
 import { ReaderPage } from "@/features/reader/ReaderPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 
@@ -55,6 +56,7 @@ export function App() {
         <Route path="/library" element={<LibraryPage />} />
         <Route path="/papers/:docId" element={<DetailsPage />} />
         <Route path="/reader/:docId" element={<ReaderPage />} />
+        <Route path="/notes/:noteId" element={<NotePage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route
           path="/admin"

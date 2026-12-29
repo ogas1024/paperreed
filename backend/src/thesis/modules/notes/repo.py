@@ -1,0 +1,71 @@
+from __future__ import annotations
+
+from uuid import UUID
+
+from sqlalchemy import select, text
+
+from thesis.core.db import TenantSession
+from thesis.modules.notes.models import AiSummaryModel, MarkdownNoteModel
+
+
+class NotesRepo:
+    # --- Summaries ---
+
+    def get_summary(self, ts: TenantSession, doc_id: UUID) -> AiSummaryModel | None:
+        stmt = select(AiSummaryModel).where(
+            AiSummaryModel.user_id == ts.actor.user_id,
+            AiSummaryModel.doc_id == doc_id,
+        )
+        return ts.raw.execute(stmt).scalar_one_or_none()
+
+    def create_summary(self, ts: TenantSession, row: AiSummaryModel) -> AiSummaryModel:
+        ts.raw.add(row)
+        ts.raw.flush()
+        return row
+
+    # --- Markdown Notes ---
+
+    def create_note(self, ts: TenantSession, row: MarkdownNoteModel) -> MarkdownNoteModel:
+        ts.raw.add(row)
+        ts.raw.flush()
+        return row
+
+    def get_note(self, ts: TenantSession, note_id: UUID) -> MarkdownNoteModel | None:
+        stmt = select(MarkdownNoteModel).where(
+            MarkdownNoteModel.user_id == ts.actor.user_id,
+            MarkdownNoteModel.id == note_id,
+        )
+        return ts.raw.execute(stmt).scalar_one_or_none()
+
+    def list_notes(
+        self,
+        ts: TenantSession,
+        *,
+        doc_id: UUID | None = None,
+        project_id: UUID | None = None,
+    ) -> list[MarkdownNoteModel]:
+        stmt = select(MarkdownNoteModel).where(MarkdownNoteModel.user_id == ts.actor.user_id)
+        if doc_id is not None:
+            stmt = stmt.where(
+                MarkdownNoteModel.scope_type == "document",
+                MarkdownNoteModel.doc_id == doc_id,
+            )
+        if project_id is not None:
+            stmt = stmt.where(
+                MarkdownNoteModel.scope_type == "project",
+                MarkdownNoteModel.project_id == project_id,
+            )
+        stmt = stmt.order_by(MarkdownNoteModel.updated_at.desc())
+        return list(ts.raw.execute(stmt).scalars().all())
+
+    def delete_note(self, ts: TenantSession, row: MarkdownNoteModel) -> None:
+        ts.raw.delete(row)
+        ts.raw.flush()
+
+    def get_project_storage_slug(self, ts: TenantSession, project_id: UUID) -> str | None:
+        """Minimal lookup for project storage_slug until ProjectService arrives in Slice 4."""
+        row = ts.raw.execute(
+            text("SELECT storage_slug FROM projects WHERE user_id = :uid AND id = :pid"),
+            {"uid": ts.actor.user_id, "pid": project_id},
+        ).first()
+        return str(row[0]) if row is not None else None

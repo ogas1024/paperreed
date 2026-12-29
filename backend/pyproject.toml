@@ -258,3 +258,43 @@ forbidden_modules = [
     "thesis.modules.evaluation.repo",
     "thesis.modules.evaluation.models",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Cross-module imports must not access anchoring internals"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "thesis.modules.identity",
+    "thesis.modules.library",
+    "thesis.modules.parsing",
+    "thesis.modules.tasks",
+    "thesis.modules.indexing",
+    "thesis.modules.retrieval",
+    "thesis.modules.chat",
+    "thesis.modules.notes",
+    "thesis.modules.evaluation",
+]
+forbidden_modules = [
+    "thesis.modules.anchoring.repo",
+    "thesis.modules.anchoring.models",
+]
+
+[[tool.importlinter.contracts]]
+name = "Cross-module imports must not access notes internals"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "thesis.modules.identity",
+    "thesis.modules.library",
+    "thesis.modules.parsing",
+    "thesis.modules.tasks",
+    "thesis.modules.anchoring",
+    "thesis.modules.indexing",
+    "thesis.modules.retrieval",
+    "thesis.modules.chat",
+    "thesis.modules.evaluation",
+]
+forbidden_modules = [
+    "thesis.modules.notes.repo",
+    "thesis.modules.notes.models",
+]

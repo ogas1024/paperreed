@@ -12,10 +12,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import TypeAdapter
 
 from thesis.api.container import build_container
+from thesis.api.routers.anchoring import router as anchoring_router
 from thesis.api.routers.chat import router as chat_router
 from thesis.api.routers.identity import router as identity_router
 from thesis.api.routers.indexing import router as indexing_router
 from thesis.api.routers.library import router as library_router
+from thesis.api.routers.notes import router as notes_router
 from thesis.api.routers.parsing import router as parsing_router
 from thesis.api.routers.tasks import router as tasks_router
 from thesis.api.schemas import ErrorResponse, HealthResponse, TurnEvent
@@ -110,6 +112,8 @@ def create_app(
     app.include_router(library_router)
     app.include_router(parsing_router)
     app.include_router(indexing_router)
+    app.include_router(anchoring_router)
+    app.include_router(notes_router)
     app.include_router(chat_router)
     app.include_router(tasks_router)
 
