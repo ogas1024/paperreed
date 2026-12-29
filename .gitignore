@@ -1,0 +1,35 @@
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local research materials
+school/
+/docs/产品构想/
+/docs/架构与选型/archive/
+/experiments/questions/llie-v1.jsonl
+docs/需求分析/评审上下文/
+
+# Local datasets & large binary fixtures (keep manifest & README, ignore bulky files if committed)
+datasets/papers/
+datasets/my_references/
+
+# Spike & experiment runtime outputs
+spikes/outputs/
+spikes/**/outputs/
+spikes/.cache/
+spikes/**/.cache/
+
+# Python / uv / TypeScript / OS
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+node_modules/
+dist/
+.next/
+.DS_Store

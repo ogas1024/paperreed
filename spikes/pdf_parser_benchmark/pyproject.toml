@@ -1,0 +1,25 @@
+[project]
+name = "pdf-parser-benchmark"
+version = "0.1.0"
+description = "Spike benchmark comparing PyMuPDF (L0), PaddleOCR-VL-1.8, PP-StructureV3, and MinerU v4 on real LLIE papers"
+requires-python = ">=3.13"
+dependencies = [
+    "httpx>=0.28.1",
+    "pydantic>=2.11.0",
+    "pymupdf>=1.25.0",
+    "python-dotenv>=1.1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.400",
+    "ruff>=0.11.0",
+]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+pythonVersion = "3.13"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"

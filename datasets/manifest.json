@@ -1,0 +1,122 @@
+{
+  "papers": [
+    {
+      "slug": "CWNet",
+      "title": "CWNet: causal wavelet network for low-light image enhancement",
+      "year": 2025,
+      "authors": [
+        "Tongshun Zhang",
+        "Pingping Liu",
+        "Yubing Lu",
+        "Mengen Cai",
+        "Zijian Zhang",
+        "Zhe Zhang",
+        "Qiuzhan Zhou"
+      ],
+      "arxiv_id": "2507.10689",
+      "github_urls": [
+        "https://github.com/bywlzts/CWNet-Causal-Wavelet-Network"
+      ],
+      "pdf_rel_path": "papers/CWNet.pdf"
+    },
+    {
+      "slug": "DMFourLLIE",
+      "title": "DMFourLLIE: Dual-Stage and Multi-Branch Fourier Network for Low-Light Image Enhancement",
+      "year": 2024,
+      "authors": [
+        "Tongshun Zhang",
+        "Pingping Liu",
+        "Ming Zhao",
+        "Haotian Lv"
+      ],
+      "arxiv_id": "2412.00683",
+      "github_urls": [
+        "https://github.com/bywlzts/DMFourLLIE"
+      ],
+      "pdf_rel_path": "papers/DMFourLLIE.pdf"
+    },
+    {
+      "slug": "FRBNet",
+      "title": "FRBNet: revisiting low-light vision through frequency-domain radial basis network",
+      "year": 2025,
+      "authors": [
+        "Fangtong Sun",
+        "Congyu Li",
+        "Ke Yang",
+        "Yuchen Pan",
+        "Hanwen Yu",
+        "Xichuan Zhang",
+        "Yiying Li"
+      ],
+      "arxiv_id": "2510.23444",
+      "github_urls": [
+        "https://github.com/Sing-Forevet/FRBNet"
+      ],
+      "pdf_rel_path": "papers/FRBNet.pdf"
+    },
+    {
+      "slug": "HVI-CIDNet",
+      "title": "HVI-CIDNet",
+      "year": 2025,
+      "authors": [],
+      "arxiv_id": "2502.20272v2",
+      "github_urls": [
+        "https://github.com/Fediory/HVI-CIDNet"
+      ],
+      "pdf_rel_path": "papers/HVI-CIDNet.pdf"
+    },
+    {
+      "slug": "MDMS",
+      "title": "Multi-domain multi-scale diffusion model for low-light image enhancement",
+      "year": 2024,
+      "authors": [
+        "Kai Shang",
+        "Mingwen Shao",
+        "Chao Wang",
+        "Yuanshuo Cheng",
+        "Shuigen Wang"
+      ],
+      "arxiv_id": null,
+      "github_urls": [
+        "https://github.com/Oliiveralien/MDMS"
+      ],
+      "pdf_rel_path": "papers/MDMS.pdf"
+    },
+    {
+      "slug": "Retinexformer",
+      "title": "Retinexformer: One-stage retinex-based transformer for low-light image enhancement",
+      "year": 2023,
+      "authors": [
+        "Yuanhao Cai",
+        "Hao Bian",
+        "Jing Lin",
+        "Haoqian Wang",
+        "Radu Timofte",
+        "Yulun Zhang"
+      ],
+      "arxiv_id": "2303.06705",
+      "github_urls": [
+        "https://github.com/caiyuanhao1998/Retinexformer"
+      ],
+      "pdf_rel_path": "papers/Retinexformer.pdf"
+    },
+    {
+      "slug": "WalMaFa",
+      "title": "Wavelet-based mamba with fourier adjustment for low-light image enhancement",
+      "year": 2024,
+      "authors": [
+        "Junhao Tan",
+        "Songwen Pei",
+        "Wei Qin",
+        "Bo Fu",
+        "Ximing Li",
+        "Libo Huang"
+      ],
+      "arxiv_id": "2410.20314",
+      "github_urls": [
+        "https://github.com/mcpaulgeorge/WalMaFa"
+      ],
+      "pdf_rel_path": "papers/WalMaFa.pdf"
+    }
+  ]
+}
