@@ -1,0 +1,114 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-thesis}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=256MB"
+      - "-c"
+      - "work_mem=8MB"
+      - "-c"
+      - "max_connections=60"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init-roles.sql:/docker-entrypoint-initdb.d/01-init-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-thesis}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_MIGRATION_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-thesis}
+    command: ["alembic", "-c", "/app/backend/alembic.ini", "upgrade", "head"]
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      DATABASE_URL: postgresql+psycopg://thesis_app:thesis_app@db:5432/${POSTGRES_DB:-thesis}
+      DATA_DIR: /data
+      STATIC_DIR: /app/static
+      APP_MASTER_KEY: ${APP_MASTER_KEY:-change-me-in-production}
+      APP_SESSION_SECRET: ${APP_SESSION_SECRET:-change-me-in-production}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+    volumes:
+      - appdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')\""]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      DATABASE_URL: postgresql+psycopg://thesis_app:thesis_app@db:5432/${POSTGRES_DB:-thesis}
+      DATA_DIR: /data
+      APP_MASTER_KEY: ${APP_MASTER_KEY:-change-me-in-production}
+    command: ["python", "-m", "thesis.worker.main"]
+    volumes:
+      - appdata:/data
+
+  ops:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    profiles: ["ops"]
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://thesis_app:thesis_app@db:5432/${POSTGRES_DB:-thesis}
+      DATABASE_MIGRATION_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-thesis}
+      DATA_DIR: /data
+      APP_MASTER_KEY: ${APP_MASTER_KEY:-change-me-in-production}
+    entrypoint: ["thesis"]
+    volumes:
+      - appdata:/data
+      - ./backups:/backup
+
+volumes:
+  pgdata:
+  appdata:

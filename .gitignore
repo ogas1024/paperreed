@@ -21,6 +21,8 @@ spikes/outputs/
 spikes/**/outputs/
 spikes/.cache/
 spikes/**/.cache/
+experiments/runs/
+data/
 
 # Python / uv / TypeScript / OS
 .venv/
@@ -29,6 +31,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+.coverage
+htmlcov/
 node_modules/
 dist/
 .next/

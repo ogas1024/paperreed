@@ -1,0 +1,1 @@
+"""translation domain module."""

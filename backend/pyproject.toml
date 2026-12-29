@@ -1,0 +1,106 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "thesis-backend"
+version = "0.1.0"
+description = "Academic Literature Reading Assistant based on RAG and LLMs (Thesis MVP)"
+requires-python = ">=3.13,<3.14"
+license = "AGPL-3.0-or-later"
+dependencies = [
+    "alembic>=1.14.0",
+    "argon2-cffi>=23.1.0",
+    "cryptography>=44.0.0",
+    "fastapi>=0.115.6",
+    "httpx>=0.28.1",
+    "jieba>=0.42.1",
+    "pgvector>=0.3.6",
+    "psycopg[binary]>=3.2.3",
+    "pydantic>=2.10.4",
+    "pydantic-settings>=2.7.0",
+    "pymupdf>=1.25.1",
+    "python-multipart>=0.0.20",
+    "sqlalchemy>=2.0.36",
+    "tiktoken>=0.8.0",
+    "typer>=0.15.1",
+    "uuid6>=2024.7.10",
+    "uvicorn[standard]>=0.34.0",
+]
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.1",
+    "pyright>=1.1.391",
+    "pytest>=8.3.4",
+    "pytest-asyncio>=0.25.0",
+    "ruff>=0.9.1",
+]
+
+[project.scripts]
+thesis = "thesis.cli.main:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/thesis"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["B008", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"migrations/versions/*.py" = ["E501"]
+
+[tool.pyright]
+pythonVersion = "3.13"
+typeCheckingMode = "strict"
+include = ["src", "tests"]
+exclude = ["migrations", ".venv"]
+reportMissingTypeStubs = "none"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.importlinter]
+root_package = "thesis"
+
+[[tool.importlinter.contracts]]
+name = "Modules must not import other modules' internal repo/models"
+type = "forbidden"
+source_modules = [
+    "thesis.modules.identity",
+    "thesis.modules.library",
+    "thesis.modules.parsing",
+    "thesis.modules.anchoring",
+    "thesis.modules.indexing",
+    "thesis.modules.retrieval",
+    "thesis.modules.chat",
+    "thesis.modules.agent",
+    "thesis.modules.projects",
+    "thesis.modules.notes",
+    "thesis.modules.translation",
+    "thesis.modules.tasks",
+    "thesis.modules.evaluation",
+]
+forbidden_modules = [
+    "thesis.api",
+    "thesis.worker",
+    "thesis.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "Core must not depend on modules or entrypoints"
+type = "forbidden"
+source_modules = ["thesis.core"]
+forbidden_modules = [
+    "thesis.modules",
+    "thesis.api",
+    "thesis.worker",
+    "thesis.cli",
+]
