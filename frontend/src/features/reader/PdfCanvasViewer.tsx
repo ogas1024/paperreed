@@ -7,10 +7,17 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   import.meta.url,
 ).toString();
 
+export interface PdfHighlightTarget {
+  pageNo: number;
+  bbox?: number[] | null;
+  nonce: number;
+}
+
 interface PdfCanvasViewerProps {
   pdfUrl: string;
   scale: number;
   currentPage: number;
+  highlightTarget?: PdfHighlightTarget | null;
   onPageCountReady: (count: number) => void;
   onVisiblePageChange: (pageNo: number) => void;
 }
@@ -20,9 +27,16 @@ interface PageCanvasProps {
   pageNumber: number;
   scale: number;
   shouldRender: boolean;
+  highlightBbox?: number[] | null;
 }
 
-function PdfPageCanvas({ pdfDoc, pageNumber, scale, shouldRender }: PageCanvasProps) {
+function PdfPageCanvas({
+  pdfDoc,
+  pageNumber,
+  scale,
+  shouldRender,
+  highlightBbox,
+}: PageCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 680, h: 900 });
 
@@ -69,7 +83,24 @@ function PdfPageCanvas({ pdfDoc, pageNumber, scale, shouldRender }: PageCanvasPr
       className="relative mx-auto mb-4 flex items-center justify-center rounded-sm border border-border bg-card"
     >
       {shouldRender ? (
-        <canvas ref={canvasRef} className="block" />
+        <div className="relative" style={{ width: size.w, height: size.h }}>
+          <canvas ref={canvasRef} className="block" />
+          {highlightBbox && highlightBbox.length === 4 && (() => {
+            const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = highlightBbox;
+            return (
+              <div
+                data-testid="pdf-citation-highlight"
+                style={{
+                  left: `${x0 * 100}%`,
+                  top: `${y0 * 100}%`,
+                  width: `${Math.max((x1 - x0) * 100, 1)}%`,
+                  height: `${Math.max((y1 - y0) * 100, 1)}%`,
+                }}
+                className="pointer-events-none absolute rounded-sm border-2 border-highlight bg-highlight/20 transition-opacity"
+              />
+            );
+          })()}
+        </div>
       ) : (
         <span className="font-mono text-[12px] text-subtle-foreground">Page {pageNumber}</span>
       )}
@@ -81,6 +112,7 @@ export function PdfCanvasViewer({
   pdfUrl,
   scale,
   currentPage,
+  highlightTarget,
   onPageCountReady,
   onVisiblePageChange,
 }: PdfCanvasViewerProps) {
@@ -133,7 +165,7 @@ export function PdfCanvasViewer({
       target.scrollIntoView({ behavior: "smooth", block: "start" });
       setVisiblePage(currentPage);
     }
-  }, [currentPage, numPages]);
+  }, [currentPage, numPages, highlightTarget?.nonce]);
 
   function handleScroll() {
     const el = containerRef.current;
@@ -185,6 +217,11 @@ export function PdfCanvasViewer({
             pageNumber={pageNo}
             scale={scale}
             shouldRender={shouldRender}
+            highlightBbox={
+              highlightTarget && highlightTarget.pageNo === pageNo
+                ? (highlightTarget.bbox ?? null)
+                : null
+            }
           />
         );
       })}

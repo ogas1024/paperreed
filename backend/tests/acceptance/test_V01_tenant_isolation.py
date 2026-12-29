@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 from tests.acceptance.conftest import LiveEnv, login_client, make_sample_pdf_bytes, open_client
 
@@ -164,3 +165,149 @@ def test_V01_cross_tenant_isolation_api_files_tasks_and_admin(live_env: LiveEnv)
     assert "UserA Custom Title" not in r_diag.text
     assert "ALPHA-OMEGA-9911" not in r_diag.text
     assert r_diag.json()["total_users"] == 3
+
+
+def test_V01_retrieval_and_chat_tenant_isolation(tmp_path: Path) -> None:
+    """V01 (Retrieval & Chat layer): UserB cannot retrieve UserA's chunks, sessions, or turns."""
+    from tests.acceptance.conftest import FakeModelGateway, build_live_env
+
+    fake_gw = FakeModelGateway(dim=16)
+    gen = build_live_env(tmp_path, model_gateway=fake_gw)
+    env = next(gen)
+    try:
+        c_admin = env.client
+        assert (
+            c_admin.post(
+                "/api/v1/setup/init-admin",
+                json={"username": "admin", "password": "AdminPassword123"},
+            ).status_code
+            == 201
+        )
+        admin_csrf = login_client(c_admin, "admin", "AdminPassword123")
+        for uname in ("user_a_rag", "user_b_rag"):
+            assert (
+                c_admin.post(
+                    "/api/v1/admin/users",
+                    headers={"X-CSRF-Token": admin_csrf},
+                    json={"username": uname, "password": "UserPassword123", "role": "user"},
+                ).status_code
+                == 201
+            )
+
+        pdf_a_secret = make_sample_pdf_bytes(
+            "UserA Secret Paper",
+            "Exclusive UserA discovery: HYPERION-7742 achieves 31.42 dB PSNR.",
+        )
+        pdf_b_clean = make_sample_pdf_bytes(
+            "UserB Benign Paper",
+            "UserB studies standard bicubic upsampling on ImageNet.",
+        )
+
+        with open_client(env.app) as c_a:
+            csrf_a = login_client(c_a, "user_a_rag", "UserPassword123")
+            for slot, model in (
+                ("embedding", "text-embedding-3-small"),
+                ("reasoning_llm", "gpt-4o"),
+            ):
+                assert (
+                    c_a.put(
+                        f"/api/v1/settings/models/{slot}",
+                        headers={"X-CSRF-Token": csrf_a},
+                        json={
+                            "source": "user",
+                            "base_url": "https://api.openai.com/v1",
+                            "model_name": model,
+                            "api_key": "sk-a-key-1111",
+                            "extra_params": {"dim": 16} if slot == "embedding" else {},
+                            "is_enabled": True,
+                        },
+                    ).status_code
+                    == 200
+                )
+            doc_a_id = c_a.post(
+                "/api/v1/imports/upload",
+                headers={"X-CSRF-Token": csrf_a},
+                files=[("files", ("secret_a.pdf", pdf_a_secret, "application/pdf"))],
+            ).json()["items"][0]["doc_id"]
+            asyncio.run(env.worker.drain())
+
+            sess_a_id = c_a.post(
+                "/api/v1/sessions",
+                headers={"X-CSRF-Token": csrf_a},
+                json={"scope_type": "document", "doc_id": doc_a_id},
+            ).json()["id"]
+            turn_a_id = c_a.post(
+                f"/api/v1/sessions/{sess_a_id}/turns",
+                headers={"X-CSRF-Token": csrf_a},
+                json={"question": "HYPERION-7742 PSNR"},
+            ).json()["turn_id"]
+            assert c_a.get(f"/api/v1/turns/{turn_a_id}/events").status_code == 200
+
+        with open_client(env.app) as c_b:
+            csrf_b = login_client(c_b, "user_b_rag", "UserPassword123")
+            for slot, model in (
+                ("embedding", "text-embedding-3-small"),
+                ("reasoning_llm", "gpt-4o"),
+            ):
+                assert (
+                    c_b.put(
+                        f"/api/v1/settings/models/{slot}",
+                        headers={"X-CSRF-Token": csrf_b},
+                        json={
+                            "source": "user",
+                            "base_url": "https://api.openai.com/v1",
+                            "model_name": model,
+                            "api_key": "sk-b-key-2222",
+                            "extra_params": {"dim": 16} if slot == "embedding" else {},
+                            "is_enabled": True,
+                        },
+                    ).status_code
+                    == 200
+                )
+            doc_b_id = c_b.post(
+                "/api/v1/imports/upload",
+                headers={"X-CSRF-Token": csrf_b},
+                files=[("files", ("benign_b.pdf", pdf_b_clean, "application/pdf"))],
+            ).json()["items"][0]["doc_id"]
+            asyncio.run(env.worker.drain())
+
+            # Direct cross-tenant session / turn / evidence / citation / reindex probes -> 404
+            assert c_b.get(f"/api/v1/sessions/{sess_a_id}").status_code == 404
+            assert c_b.get(f"/api/v1/turns/{turn_a_id}/events").status_code == 404
+            assert c_b.get(f"/api/v1/turns/{turn_a_id}/evidence").status_code == 404
+            assert c_b.get(f"/api/v1/turns/{turn_a_id}/citations/1").status_code == 404
+            assert (
+                c_b.post(
+                    f"/api/v1/documents/{doc_a_id}/reindex",
+                    headers={"X-CSRF-Token": csrf_b},
+                ).status_code
+                == 404
+            )
+
+            # UserB asks library-wide about UserA's unique sentinel -> zero UserA evidence returned
+            sess_b_id = c_b.post(
+                "/api/v1/sessions",
+                headers={"X-CSRF-Token": csrf_b},
+                json={"scope_type": "library"},
+            ).json()["id"]
+            # Attempting to spoof UserA's doc_id in doc_ids is rejected as SCOPE_EMPTY
+            r_spoof = c_b.post(
+                f"/api/v1/sessions/{sess_b_id}/turns",
+                headers={"X-CSRF-Token": csrf_b},
+                json={"question": "HYPERION-7742", "doc_ids": [doc_a_id]},
+            )
+            assert r_spoof.status_code == 400
+            assert r_spoof.json()["code"] == "SCOPE_EMPTY"
+
+            # Querying in UserB's own scope never leaks HYPERION-7742
+            t_b = c_b.post(
+                f"/api/v1/sessions/{sess_b_id}/turns",
+                headers={"X-CSRF-Token": csrf_b},
+                json={"question": "HYPERION-7742", "doc_ids": [doc_b_id]},
+            ).json()
+            assert doc_a_id not in t_b["allowed_doc_ids"]
+            assert c_b.get(f"/api/v1/turns/{t_b['turn_id']}/events").status_code == 200
+            ev_b = c_b.get(f"/api/v1/turns/{t_b['turn_id']}/evidence").json()
+            assert "HYPERION-7742" not in str(ev_b)
+    finally:
+        gen.close()

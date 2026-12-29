@@ -116,6 +116,15 @@ class IdentityRepo:
         )
         return ts.raw.execute(stmt).scalar_one_or_none()
 
+    def get_embedding_space_by_id(
+        self, ts: TenantSession, space_id: UUID
+    ) -> EmbeddingSpaceModel | None:
+        stmt = select(EmbeddingSpaceModel).where(
+            EmbeddingSpaceModel.user_id == ts.actor.user_id,
+            EmbeddingSpaceModel.id == space_id,
+        )
+        return ts.raw.execute(stmt).scalar_one_or_none()
+
     def create_embedding_space(
         self, ts: TenantSession, space: EmbeddingSpaceModel
     ) -> EmbeddingSpaceModel:

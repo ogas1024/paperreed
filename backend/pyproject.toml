@@ -15,12 +15,14 @@ dependencies = [
     "fastapi>=0.115.6",
     "httpx>=0.28.1",
     "jieba>=0.42.1",
+    "numpy>=2.6.0",
     "pgvector>=0.3.6",
     "psycopg[binary]>=3.2.3",
     "pydantic>=2.10.4",
     "pydantic-settings>=2.7.0",
     "pymupdf>=1.25.1",
     "python-multipart>=0.0.20",
+    "snowballstemmer>=3.2.1",
     "sqlalchemy>=2.0.36",
     "tiktoken>=0.8.0",
     "typer>=0.15.1",
@@ -114,6 +116,11 @@ source_modules = [
     "thesis.modules.library",
     "thesis.modules.parsing",
     "thesis.modules.tasks",
+    "thesis.modules.anchoring",
+    "thesis.modules.indexing",
+    "thesis.modules.retrieval",
+    "thesis.modules.chat",
+    "thesis.modules.evaluation",
 ]
 forbidden_modules = [
     "thesis.modules.identity.repo",
@@ -128,6 +135,11 @@ source_modules = [
     "thesis.modules.identity",
     "thesis.modules.parsing",
     "thesis.modules.tasks",
+    "thesis.modules.anchoring",
+    "thesis.modules.indexing",
+    "thesis.modules.retrieval",
+    "thesis.modules.chat",
+    "thesis.modules.evaluation",
 ]
 forbidden_modules = [
     "thesis.modules.library.repo",
@@ -142,6 +154,11 @@ source_modules = [
     "thesis.modules.identity",
     "thesis.modules.library",
     "thesis.modules.tasks",
+    "thesis.modules.anchoring",
+    "thesis.modules.indexing",
+    "thesis.modules.retrieval",
+    "thesis.modules.chat",
+    "thesis.modules.evaluation",
 ]
 forbidden_modules = [
     "thesis.modules.parsing.repo",
@@ -156,8 +173,88 @@ source_modules = [
     "thesis.modules.identity",
     "thesis.modules.library",
     "thesis.modules.parsing",
+    "thesis.modules.anchoring",
+    "thesis.modules.indexing",
+    "thesis.modules.retrieval",
+    "thesis.modules.chat",
+    "thesis.modules.evaluation",
 ]
 forbidden_modules = [
     "thesis.modules.tasks.repo",
     "thesis.modules.tasks.models",
+]
+
+[[tool.importlinter.contracts]]
+name = "Cross-module imports must not access indexing internals"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "thesis.modules.identity",
+    "thesis.modules.library",
+    "thesis.modules.parsing",
+    "thesis.modules.tasks",
+    "thesis.modules.anchoring",
+    "thesis.modules.retrieval",
+    "thesis.modules.chat",
+    "thesis.modules.evaluation",
+]
+forbidden_modules = [
+    "thesis.modules.indexing.repo",
+    "thesis.modules.indexing.models",
+]
+
+[[tool.importlinter.contracts]]
+name = "Cross-module imports must not access retrieval internals"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "thesis.modules.identity",
+    "thesis.modules.library",
+    "thesis.modules.parsing",
+    "thesis.modules.tasks",
+    "thesis.modules.anchoring",
+    "thesis.modules.indexing",
+    "thesis.modules.chat",
+    "thesis.modules.evaluation",
+]
+forbidden_modules = [
+    "thesis.modules.retrieval.repo",
+]
+
+[[tool.importlinter.contracts]]
+name = "Cross-module imports must not access chat internals"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "thesis.modules.identity",
+    "thesis.modules.library",
+    "thesis.modules.parsing",
+    "thesis.modules.tasks",
+    "thesis.modules.anchoring",
+    "thesis.modules.indexing",
+    "thesis.modules.retrieval",
+    "thesis.modules.evaluation",
+]
+forbidden_modules = [
+    "thesis.modules.chat.repo",
+    "thesis.modules.chat.models",
+]
+
+[[tool.importlinter.contracts]]
+name = "Cross-module imports must not access evaluation internals"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "thesis.modules.identity",
+    "thesis.modules.library",
+    "thesis.modules.parsing",
+    "thesis.modules.tasks",
+    "thesis.modules.anchoring",
+    "thesis.modules.indexing",
+    "thesis.modules.retrieval",
+    "thesis.modules.chat",
+]
+forbidden_modules = [
+    "thesis.modules.evaluation.repo",
+    "thesis.modules.evaluation.models",
 ]

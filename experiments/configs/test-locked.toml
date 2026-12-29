@@ -1,0 +1,41 @@
+# EXP-001 Locked Test Split Configuration (DO NOT tune hyperparameters against this split)
+
+run_name = "llie-test-locked"
+snapshot_name = "llie-core-v1"
+eval_username = "eval"
+questions_path = "experiments/questions/llie-v1.jsonl"
+split = "test"
+output_dir = "experiments/runs"
+ks = [1, 3, 5, 10]
+seed = 42
+model_slot = "reasoning_llm"
+
+[[variants]]
+name = "bm25_p512"
+method = "bm25"
+chunk_mode = "paragraph"
+chunk_size = 512
+overlap_ratio = 0.10
+top_k = 5
+expansion = "off"
+rerank = false
+
+[[variants]]
+name = "vector_p512"
+method = "vector"
+chunk_mode = "paragraph"
+chunk_size = 512
+overlap_ratio = 0.10
+top_k = 5
+expansion = "off"
+rerank = false
+
+[[variants]]
+name = "hybrid_p512"
+method = "hybrid"
+chunk_mode = "paragraph"
+chunk_size = 512
+overlap_ratio = 0.10
+top_k = 5
+expansion = "off"
+rerank = false

@@ -1,17 +1,22 @@
 import { useCallback, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, ZoomIn, ZoomOut } from "lucide-react";
+import { AlertTriangle, ArrowLeft, MessageSquare, ZoomIn, ZoomOut } from "lucide-react";
 import { Link, useParams } from "react-router";
-import { PdfCanvasViewer } from "@/features/reader/PdfCanvasViewer";
+import { useAuthMe } from "@/features/auth/useAuth";
+import { ReaderChatSidebar } from "@/features/chat/ReaderChatSidebar";
+import { PdfCanvasViewer, type PdfHighlightTarget } from "@/features/reader/PdfCanvasViewer";
 import { apiClient } from "@/shared/api/client";
 import { Badge, Button } from "@/shared/ui";
 
 export function ReaderPage() {
   const { docId } = useParams<{ docId: string }>();
+  const { data: auth } = useAuthMe();
   const [scale, setScale] = useState(1.2);
   const [pageCount, setPageCount] = useState(0);
   const [jumpPage, setJumpPage] = useState(1);
   const [visiblePage, setVisiblePage] = useState(1);
+  const [chatOpen, setChatOpen] = useState(true);
+  const [highlightTarget, setHighlightTarget] = useState<PdfHighlightTarget | null>(null);
 
   const docQuery = useQuery({
     queryKey: ["document", docId],
@@ -32,6 +37,12 @@ export function ReaderPage() {
 
   const handleVisibleChange = useCallback((pg: number) => {
     setVisiblePage(pg);
+  }, []);
+
+  const handleJumpToCitation = useCallback((pageNo: number, bbox?: number[] | null) => {
+    setJumpPage(pageNo);
+    setVisiblePage(pageNo);
+    setHighlightTarget({ pageNo, bbox: bbox ?? null, nonce: Date.now() });
   }, []);
 
   if (docQuery.isPending) {
@@ -118,22 +129,45 @@ export function ReaderPage() {
           >
             <ZoomIn className="size-3.5" />
           </Button>
+          <Button
+            size="sm"
+            variant={chatOpen ? "primary" : "secondary"}
+            className="h-7 px-2 text-[12px]"
+            onClick={() => setChatOpen((o) => !o)}
+          >
+            <MessageSquare className="size-3.5" />
+            问答
+          </Button>
         </div>
       </div>
 
-      {doc.pdf_url ? (
-        <PdfCanvasViewer
-          pdfUrl={doc.pdf_url}
-          scale={scale}
-          currentPage={jumpPage}
-          onPageCountReady={handlePageCount}
-          onVisiblePageChange={handleVisibleChange}
-        />
-      ) : (
-        <div className="mx-auto my-12 max-w-md rounded-lg border border-border bg-card p-6 text-center text-[13px] text-muted-foreground">
-          PDF 原件尚未下载完成（状态：{doc.file_status}）。可返回详情页补传 PDF。
+      <div className="flex min-w-0 flex-1">
+        <div className="min-w-0 flex-1">
+          {doc.pdf_url ? (
+            <PdfCanvasViewer
+              pdfUrl={doc.pdf_url}
+              scale={scale}
+              currentPage={jumpPage}
+              highlightTarget={highlightTarget}
+              onPageCountReady={handlePageCount}
+              onVisiblePageChange={handleVisibleChange}
+            />
+          ) : (
+            <div className="mx-auto my-12 max-w-md rounded-lg border border-border bg-card p-6 text-center text-[13px] text-muted-foreground">
+              PDF 原件尚未下载完成（状态：{doc.file_status}）。可返回详情页补传 PDF。
+            </div>
+          )}
         </div>
-      )}
+        {chatOpen && (
+          <ReaderChatSidebar
+            docId={doc.id}
+            aiReady={Boolean(auth?.ai_ready)}
+            embeddingReady={Boolean(auth?.embedding_ready)}
+            vectorStatus={doc.vector_status}
+            onJumpToCitation={handleJumpToCitation}
+          />
+        )}
+      </div>
     </div>
   );
 }

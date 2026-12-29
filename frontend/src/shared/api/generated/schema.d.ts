@@ -211,6 +211,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{doc_id}/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reindex Document */
+        post: operations["reindex_document_api_v1_documents__doc_id__reindex_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{doc_id}/reparse": {
         parameters: {
             query?: never;
@@ -324,6 +341,76 @@ export interface paths {
         put?: never;
         /** Upload Pdfs */
         post: operations["upload_pdfs_api_v1_imports_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexing/rebuild-vectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rebuild Vectors */
+        post: operations["rebuild_vectors_api_v1_indexing_rebuild_vectors_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sessions */
+        get: operations["list_sessions_api_v1_sessions_get"];
+        put?: never;
+        /** Create Session */
+        post: operations["create_session_api_v1_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Session */
+        get: operations["get_session_api_v1_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Session */
+        delete: operations["delete_session_api_v1_sessions__session_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{session_id}/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Turn */
+        post: operations["create_turn_api_v1_sessions__session_id__turns_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -467,6 +554,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/turns/{turn_id}/citations/{ref_number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Locate Citation */
+        get: operations["locate_citation_api_v1_turns__turn_id__citations__ref_number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/turns/{turn_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream Turn Events */
+        get: operations["stream_turn_events_api_v1_turns__turn_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/turns/{turn_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Turn Evidence */
+        get: operations["get_turn_evidence_api_v1_turns__turn_id__evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/turns/{turn_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Turn */
+        post: operations["stop_turn_api_v1_turns__turn_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -519,6 +674,136 @@ export interface components {
             /** Files */
             files: string[];
         };
+        /** ChatMessageDTO */
+        ChatMessageDTO: {
+            /** Citations */
+            citations?: components["schemas"]["CitationDTO"][];
+            /** Content Md */
+            content_md: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Seq */
+            seq: number;
+            /**
+             * Turn Id
+             * Format: uuid
+             */
+            turn_id: string;
+        };
+        /** ChatTurnSummaryDTO */
+        ChatTurnSummaryDTO: {
+            /** Allowed Doc Ids */
+            allowed_doc_ids?: string[];
+            /**
+             * Answer Mode
+             * @enum {string}
+             */
+            answer_mode: "agent" | "fixed_rag" | "none";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Evidence */
+            evidence?: components["schemas"]["TurnEvidenceDTO"][];
+            /** Finished At */
+            finished_at?: string | null;
+            /** Honesty Flags */
+            honesty_flags?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Model Slot
+             * @enum {string}
+             */
+            model_slot: "fast_llm" | "reasoning_llm";
+            /** Model Used */
+            model_used?: string | null;
+            /** Retrieval Mode Actual */
+            retrieval_mode_actual?: ("hybrid" | "bm25_only" | "vector_only" | "none") | null;
+            /** Seq */
+            seq: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "completed" | "stopped" | "failed";
+            /** Tool Events */
+            tool_events?: components["schemas"]["ToolEventDTO"][];
+            /** Usage */
+            usage?: {
+                [key: string]: unknown;
+            };
+        };
+        /** CitationDTO */
+        CitationDTO: {
+            /** Bbox */
+            bbox?: number[] | null;
+            /** Block Id */
+            block_id?: string | null;
+            /** Doc Id */
+            doc_id?: string | null;
+            /** Doc Title */
+            doc_title?: string | null;
+            /** Page No */
+            page_no?: number | null;
+            /** Ref Number */
+            ref_number: number;
+            /** Snippet */
+            snippet?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "valid" | "invalid";
+        };
+        /** CitationLocateResponse */
+        CitationLocateResponse: {
+            /** Bbox */
+            bbox?: number[] | null;
+            /** Block Id */
+            block_id?: string | null;
+            /** Doc Id */
+            doc_id?: string | null;
+            /** Doc Title */
+            doc_title?: string | null;
+            /** Page No */
+            page_no?: number | null;
+            /** Ref Number */
+            ref_number: number;
+            /** Revision Id */
+            revision_id?: string | null;
+            /** Snippet */
+            snippet?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "valid" | "invalid" | "source_deleted";
+            /**
+             * Turn Id
+             * Format: uuid
+             */
+            turn_id: string;
+        };
         /** CitationsVerifiedEvent */
         CitationsVerifiedEvent: {
             payload: components["schemas"]["CitationsVerifiedPayload"];
@@ -541,6 +826,33 @@ export interface components {
             invalid_refs: number[];
             /** Valid Refs */
             valid_refs: number[];
+        };
+        /** CreateSessionRequest */
+        CreateSessionRequest: {
+            /** Doc Id */
+            doc_id?: string | null;
+            /**
+             * Model Slot
+             * @default reasoning_llm
+             * @enum {string}
+             */
+            model_slot: "fast_llm" | "reasoning_llm";
+            /** Project Id */
+            project_id?: string | null;
+            /**
+             * Scope Type
+             * @default document
+             * @enum {string}
+             */
+            scope_type: "document" | "project" | "library";
+            /** Title */
+            title?: string | null;
+            /**
+             * Work Depth
+             * @default fast
+             * @enum {string}
+             */
+            work_depth: "auto" | "fast" | "deep";
         };
         /** CreateUserRequest */
         CreateUserRequest: {
@@ -778,8 +1090,23 @@ export interface components {
         };
         /** EvidenceAddedPayload */
         EvidenceAddedPayload: {
+            /**
+             * Doc Id
+             * @default null
+             */
+            doc_id: string | null;
+            /**
+             * Page No
+             * @default null
+             */
+            page_no: number | null;
             /** Ref Number */
             ref_number: number;
+            /**
+             * Snippet
+             * @default null
+             */
+            snippet: string | null;
             /**
              * Source Kind
              * @enum {string}
@@ -1075,6 +1402,46 @@ export interface components {
              */
             status: "pending" | "running" | "succeeded" | "failed" | "rejected";
         };
+        /** RebuildVectorsRequest */
+        RebuildVectorsRequest: {
+            /** Doc Ids */
+            doc_ids?: string[] | null;
+        };
+        /** RebuildVectorsResponse */
+        RebuildVectorsResponse: {
+            /** Enqueued Doc Ids */
+            enqueued_doc_ids?: string[];
+            /** Enqueued Task Ids */
+            enqueued_task_ids?: string[];
+        };
+        /** ReindexRequest */
+        ReindexRequest: {
+            /**
+             * Rebuild Chunks
+             * @default false
+             */
+            rebuild_chunks: boolean;
+            /**
+             * Rebuild Vectors
+             * @default true
+             */
+            rebuild_vectors: boolean;
+        };
+        /** ReindexResponse */
+        ReindexResponse: {
+            /**
+             * Doc Id
+             * Format: uuid
+             */
+            doc_id: string;
+            /** Enqueued Task Ids */
+            enqueued_task_ids?: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "enqueued" | "already_ready" | "model_not_configured";
+        };
         /** ReparseRequest */
         ReparseRequest: {
             /**
@@ -1127,10 +1494,83 @@ export interface components {
             /** Allowed Doc Ids */
             allowed_doc_ids: string[];
             /**
+             * Degradation Reason
+             * @default null
+             */
+            degradation_reason: string | null;
+            /** Missing Vector Doc Ids */
+            missing_vector_doc_ids?: string[];
+            /**
+             * Retrieval Mode Actual
+             * @default null
+             */
+            retrieval_mode_actual: ("hybrid" | "bm25_only" | "vector_only" | "none") | null;
+            /**
              * Retrieval Mode Planned
              * @enum {string}
              */
             retrieval_mode_planned: "hybrid" | "bm25_only" | "vector_only" | "none";
+        };
+        /** SessionDTO */
+        SessionDTO: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Doc Id */
+            doc_id?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Ephemeral */
+            is_ephemeral: boolean;
+            /**
+             * Model Slot
+             * @enum {string}
+             */
+            model_slot: "fast_llm" | "reasoning_llm";
+            /** Project Id */
+            project_id?: string | null;
+            /** Revision */
+            revision: number;
+            /**
+             * Scope Type
+             * @enum {string}
+             */
+            scope_type: "document" | "project" | "library";
+            /** Title */
+            title: string;
+            /** Title Is Auto */
+            title_is_auto: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Work Depth
+             * @enum {string}
+             */
+            work_depth: "auto" | "fast" | "deep";
+        };
+        /**
+         * SessionDetailResponse
+         * @description UI-only history view; structurally distinct from ModelPromptRequest (I6).
+         */
+        SessionDetailResponse: {
+            /** Messages */
+            messages?: components["schemas"]["ChatMessageDTO"][];
+            session: components["schemas"]["SessionDTO"];
+            /** Turns */
+            turns?: components["schemas"]["ChatTurnSummaryDTO"][];
+        };
+        /** SessionListResponse */
+        SessionListResponse: {
+            /** Items */
+            items: components["schemas"]["SessionDTO"][];
         };
         /** SetupStatusResponse */
         SetupStatusResponse: {
@@ -1268,7 +1708,125 @@ export interface components {
             /** Tool Name */
             tool_name: string;
         };
+        /** ToolEventDTO */
+        ToolEventDTO: {
+            /** Args */
+            args?: {
+                [key: string]: unknown;
+            };
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /** Result Digest */
+            result_digest?: {
+                [key: string]: unknown;
+            };
+            /** Seq */
+            seq: number;
+            /** Source Doc Ids */
+            source_doc_ids?: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "denied" | "error";
+            /** Tool Name */
+            tool_name: string;
+        };
+        /** TurnCreateRequest */
+        TurnCreateRequest: {
+            /** Doc Ids */
+            doc_ids?: string[] | null;
+            /** Model Slot */
+            model_slot?: ("fast_llm" | "reasoning_llm") | null;
+            /** Question */
+            question: string;
+            /**
+             * Retrieval Method
+             * @default hybrid
+             * @enum {string}
+             */
+            retrieval_method: "bm25" | "vector" | "hybrid";
+            /**
+             * Top K
+             * @default 6
+             */
+            top_k: number;
+            /** Viewport */
+            viewport?: {
+                [key: string]: unknown;
+            } | null;
+            /** Work Depth */
+            work_depth?: ("auto" | "fast" | "deep") | null;
+        };
+        /** TurnCreatedResponse */
+        TurnCreatedResponse: {
+            /** Allowed Doc Ids */
+            allowed_doc_ids: string[];
+            /** Excluded Doc Ids */
+            excluded_doc_ids?: string[];
+            /** Missing Vector Doc Ids */
+            missing_vector_doc_ids?: string[];
+            /**
+             * Retrieval Mode Planned
+             * @enum {string}
+             */
+            retrieval_mode_planned: "hybrid" | "bm25_only" | "vector_only" | "none";
+            /** Seq */
+            seq: number;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /**
+             * Turn Id
+             * Format: uuid
+             */
+            turn_id: string;
+        };
         TurnEvent: components["schemas"]["ScopeSnapshotEvent"] | components["schemas"]["ToolCallStartedEvent"] | components["schemas"]["ToolCallFinishedEvent"] | components["schemas"]["EvidenceAddedEvent"] | components["schemas"]["TextDeltaEvent"] | components["schemas"]["CitationsVerifiedEvent"] | components["schemas"]["MessageReplaceEvent"] | components["schemas"]["TurnTerminalEvent"];
+        /** TurnEvidenceDTO */
+        TurnEvidenceDTO: {
+            /** Bbox */
+            bbox?: number[] | null;
+            /** Block Id */
+            block_id?: string | null;
+            /** Doc Id */
+            doc_id?: string | null;
+            /** Doc Title */
+            doc_title?: string | null;
+            /** Page No */
+            page_no?: number | null;
+            /** Rank */
+            rank?: {
+                [key: string]: unknown;
+            };
+            /** Ref Number */
+            ref_number: number;
+            /** Revision Id */
+            revision_id?: string | null;
+            /** Snippet */
+            snippet: string;
+            /**
+             * Source Kind
+             * @enum {string}
+             */
+            source_kind: "paper_block" | "user_note" | "annotation";
+            /** Source Tool */
+            source_tool: string;
+        };
+        /** TurnEvidenceListResponse */
+        TurnEvidenceListResponse: {
+            /** Items */
+            items?: components["schemas"]["TurnEvidenceDTO"][];
+            /** Retrieval Mode Actual */
+            retrieval_mode_actual?: ("hybrid" | "bm25_only" | "vector_only" | "none") | null;
+            /**
+             * Turn Id
+             * Format: uuid
+             */
+            turn_id: string;
+        };
         /** TurnTerminalEvent */
         TurnTerminalEvent: {
             payload: components["schemas"]["TurnTerminalPayload"];
@@ -1292,6 +1850,11 @@ export interface components {
              * @default null
              */
             error_code: string | null;
+            /**
+             * Retrieval Mode Actual
+             * @default null
+             */
+            retrieval_mode_actual: ("hybrid" | "bm25_only" | "vector_only" | "none") | null;
             /**
              * Status
              * @enum {string}
@@ -1803,6 +2366,41 @@ export interface operations {
             };
         };
     };
+    reindex_document_api_v1_documents__doc_id__reindex_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReindexRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReindexResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     request_reparse_api_v1_documents__doc_id__reparse_post: {
         parameters: {
             query?: never;
@@ -1997,6 +2595,200 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportBatchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rebuild_vectors_api_v1_indexing_rebuild_vectors_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RebuildVectorsRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RebuildVectorsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sessions_api_v1_sessions_get: {
+        parameters: {
+            query?: {
+                doc_id?: string | null;
+                scope_type?: ("document" | "project" | "library") | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_session_api_v1_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_session_api_v1_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_session_api_v1_sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_turn_api_v1_sessions__session_id__turns_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TurnCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurnCreatedResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2265,6 +3057,131 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TaskDTO"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    locate_citation_api_v1_turns__turn_id__citations__ref_number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                turn_id: string;
+                ref_number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CitationLocateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_turn_events_api_v1_turns__turn_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Last-Event-ID"?: string | null;
+            };
+            path: {
+                turn_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_turn_evidence_api_v1_turns__turn_id__evidence_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                turn_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurnEvidenceListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_turn_api_v1_turns__turn_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                turn_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

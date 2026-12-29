@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import json
+import tomllib
 from pathlib import Path
 
 import typer
@@ -9,6 +11,9 @@ from thesis.api.app import create_app
 from thesis.api.container import build_container
 from thesis.core.config import get_settings
 from thesis.core.storage import DomainError
+from thesis.modules.evaluation.schemas import CorpusFreezeConfig, EvalRunConfig
+from thesis.modules.evaluation.service import EvalLayer, EvaluationService
+from thesis.worker.main import WorkerRunner
 
 app = typer.Typer(name="thesis", help="Thesis system management & evaluation CLI.")
 contracts_app = typer.Typer(help="OpenAPI contract export & drift check.")
@@ -20,8 +25,12 @@ app.add_typer(admin_app, name="admin")
 app.add_typer(eval_app, name="eval")
 
 
+def _repo_root() -> Path:
+    return Path(__file__).resolve().parents[4]
+
+
 def _default_contract_path() -> Path:
-    return Path(__file__).resolve().parents[4] / "contracts" / "openapi.json"
+    return _repo_root() / "contracts" / "openapi.json"
 
 
 @contracts_app.command("export")
@@ -95,3 +104,105 @@ def eval_smoke(
         f"Eval smoke ({mode}) OK: tiktoken={len(tokens)} tokens, "
         f"jieba={zh_words}, dict_sha256={dict_hash[:12]}..."
     )
+
+
+@eval_app.command("freeze")
+def eval_freeze(
+    config: Path = typer.Option(..., "--config", help="Path to corpus.toml config."),
+    base_dir: Path | None = typer.Option(None, "--base-dir", help="Repo root base directory."),
+) -> None:
+    """Import corpus into dedicated eval account and freeze pinned parse revisions."""
+    raw = tomllib.loads(config.read_text(encoding="utf-8"))
+    cfg = CorpusFreezeConfig.model_validate(raw)
+    root = base_dir.resolve() if base_dir is not None else _repo_root()
+    container = build_container(get_settings())
+    worker = WorkerRunner(container, worker_id="eval-cli-worker")
+    try:
+        res = asyncio.run(
+            container.evaluation.freeze_corpus(cfg, base_dir=root, worker_drain=worker.drain)
+        )
+        typer.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    except DomainError as exc:
+        typer.echo(f"Error [{exc.code}]: {exc.message}", err=True)
+        raise typer.Exit(code=1) from None
+    finally:
+        container.dispose()
+
+
+@eval_app.command("run")
+def eval_run(
+    config: Path = typer.Option(..., "--config", help="Path to dev.toml or test-locked.toml."),
+    layer: str = typer.Option(
+        "retrieval", "--layer", help="Evaluation layer: retrieval | fixed_rag | all."
+    ),
+    run_id: str | None = typer.Option(None, "--run-id", help="Optional explicit run ID."),
+    base_dir: Path | None = typer.Option(None, "--base-dir", help="Repo root base directory."),
+) -> None:
+    """Run EXP-001 Layer 1 (pure retrieval) and/or Layer 2 (fixed RAG) on a frozen snapshot."""
+    if layer not in ("retrieval", "fixed_rag", "all"):
+        typer.echo(f"Invalid --layer: {layer}", err=True)
+        raise typer.Exit(code=2)
+    layer_lit: EvalLayer = layer
+    raw = tomllib.loads(config.read_text(encoding="utf-8"))
+    cfg = EvalRunConfig.model_validate(raw)
+    root = base_dir.resolve() if base_dir is not None else _repo_root()
+    container = build_container(get_settings())
+    try:
+        out_dir = asyncio.run(
+            container.evaluation.run_evaluation(
+                cfg,
+                layer=layer_lit,
+                base_dir=root,
+                run_id=run_id,
+            )
+        )
+        typer.echo(f"Evaluation completed: {out_dir}")
+    except DomainError as exc:
+        typer.echo(f"Error [{exc.code}]: {exc.message}", err=True)
+        raise typer.Exit(code=1) from None
+    finally:
+        container.dispose()
+
+
+def _resolve_run_dir(run: str, base_dir: Path | None) -> Path:
+    p = Path(run)
+    if p.is_dir():
+        return p.resolve()
+    root = base_dir.resolve() if base_dir is not None else _repo_root()
+    candidate = root / "experiments" / "runs" / run
+    if candidate.is_dir():
+        return candidate.resolve()
+    return p.resolve()
+
+
+@eval_app.command("replay")
+def eval_replay(
+    run: str = typer.Option(..., "--run", help="Run ID or path to run directory."),
+    offline: bool = typer.Option(True, "--offline/--online", help="Offline disk-only replay."),
+    base_dir: Path | None = typer.Option(None, "--base-dir", help="Repo root base directory."),
+) -> None:
+    """Recompute BM25/vector/RRF scores & rankings from frozen run artifacts (zero network/DB)."""
+    if not offline:
+        typer.echo("Online replay is not supported; use --offline.", err=True)
+        raise typer.Exit(code=2)
+    run_dir = _resolve_run_dir(run, base_dir)
+    res = EvaluationService.replay_offline(run_dir)
+    typer.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    if not res.verified:
+        raise typer.Exit(code=1)
+
+
+@eval_app.command("rescore")
+def eval_rescore(
+    run: str = typer.Option(..., "--run", help="Run ID or path to run directory."),
+    verify: bool = typer.Option(True, "--verify/--no-verify", help="Verify checksums & summary."),
+    sample: int = typer.Option(3, "--sample", help="Number of questions to audit in detail."),
+    seed: int = typer.Option(42, "--seed", help="Deterministic sampling seed."),
+    base_dir: Path | None = typer.Option(None, "--base-dir", help="Repo root base directory."),
+) -> None:
+    """Verify SHA256SUMS, recompute all summary metrics from rankings.jsonl, and sample audit."""
+    run_dir = _resolve_run_dir(run, base_dir)
+    res = EvaluationService.rescore_and_verify(run_dir, sample=sample, seed=seed)
+    typer.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    if verify and (not res.sha256_verified or not res.summary_matches):
+        raise typer.Exit(code=1)

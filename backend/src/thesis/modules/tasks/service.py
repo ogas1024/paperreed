@@ -168,9 +168,26 @@ class TaskService:
     def _projection_for_requeue(kind: str) -> DocumentStatusProjection | None:
         if kind in ("parse_l0", "parse_l1", "publish_revision"):
             return DocumentStatusProjection(parse_status="pending")
+        if kind == "build_chunks":
+            return DocumentStatusProjection(bm25_status="pending")
+        if kind == "embed_chunks":
+            return DocumentStatusProjection(vector_status="pending")
         if kind == "arxiv_fetch":
             return DocumentStatusProjection(file_status="pending")
         return None
+
+    def update_checkpoint(
+        self, actor: Actor, *, task_id: UUID, fence: int, patch: dict[str, Any]
+    ) -> bool:
+        with open_tenant_session(self._factory, actor) as ts:
+            return self._repo.update_checkpoint(ts, task_id=task_id, fence=fence, patch=patch)
+
+    def get_checkpoint(self, actor: Actor, task_id: UUID) -> dict[str, Any]:
+        with open_tenant_session(self._factory, actor) as ts:
+            row = self._repo.get_task(ts, task_id)
+            if row is None:
+                return {}
+            return dict(row.checkpoint_json or {})
 
     # --- Worker coordination ---
 

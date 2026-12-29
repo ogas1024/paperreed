@@ -158,6 +158,394 @@
         "title": "Body_upload_pdfs_api_v1_imports_upload_post",
         "type": "object"
       },
+      "ChatMessageDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CitationDTO"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "content_md": {
+            "title": "Content Md",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "turn_id": {
+            "format": "uuid",
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "turn_id",
+          "seq",
+          "role",
+          "content_md",
+          "created_at"
+        ],
+        "title": "ChatMessageDTO",
+        "type": "object"
+      },
+      "ChatTurnSummaryDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_doc_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Allowed Doc Ids",
+            "type": "array"
+          },
+          "answer_mode": {
+            "enum": [
+              "agent",
+              "fixed_rag",
+              "none"
+            ],
+            "title": "Answer Mode",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/TurnEvidenceDTO"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "honesty_flags": {
+            "additionalProperties": true,
+            "title": "Honesty Flags",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model_slot": {
+            "enum": [
+              "fast_llm",
+              "reasoning_llm"
+            ],
+            "title": "Model Slot",
+            "type": "string"
+          },
+          "model_used": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Used"
+          },
+          "retrieval_mode_actual": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hybrid",
+                  "bm25_only",
+                  "vector_only",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrieval Mode Actual"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "completed",
+              "stopped",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tool_events": {
+            "items": {
+              "$ref": "#/components/schemas/ToolEventDTO"
+            },
+            "title": "Tool Events",
+            "type": "array"
+          },
+          "usage": {
+            "additionalProperties": true,
+            "title": "Usage",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "seq",
+          "status",
+          "answer_mode",
+          "model_slot",
+          "created_at"
+        ],
+        "title": "ChatTurnSummaryDTO",
+        "type": "object"
+      },
+      "CitationDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "bbox": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bbox"
+          },
+          "block_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Id"
+          },
+          "doc_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Id"
+          },
+          "doc_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Title"
+          },
+          "page_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page No"
+          },
+          "ref_number": {
+            "title": "Ref Number",
+            "type": "integer"
+          },
+          "snippet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snippet"
+          },
+          "status": {
+            "enum": [
+              "valid",
+              "invalid"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref_number",
+          "status"
+        ],
+        "title": "CitationDTO",
+        "type": "object"
+      },
+      "CitationLocateResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "bbox": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bbox"
+          },
+          "block_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Id"
+          },
+          "doc_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Id"
+          },
+          "doc_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Title"
+          },
+          "page_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page No"
+          },
+          "ref_number": {
+            "title": "Ref Number",
+            "type": "integer"
+          },
+          "revision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Id"
+          },
+          "snippet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snippet"
+          },
+          "status": {
+            "enum": [
+              "valid",
+              "invalid",
+              "source_deleted"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "turn_id": {
+            "format": "uuid",
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "ref_number",
+          "status"
+        ],
+        "title": "CitationLocateResponse",
+        "type": "object"
+      },
       "CitationsVerifiedEvent": {
         "additionalProperties": false,
         "properties": {
@@ -211,6 +599,78 @@
           "invalid_refs"
         ],
         "title": "CitationsVerifiedPayload",
+        "type": "object"
+      },
+      "CreateSessionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Id"
+          },
+          "model_slot": {
+            "default": "reasoning_llm",
+            "enum": [
+              "fast_llm",
+              "reasoning_llm"
+            ],
+            "title": "Model Slot",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "scope_type": {
+            "default": "document",
+            "enum": [
+              "document",
+              "project",
+              "library"
+            ],
+            "title": "Scope Type",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "work_depth": {
+            "default": "fast",
+            "enum": [
+              "auto",
+              "fast",
+              "deep"
+            ],
+            "title": "Work Depth",
+            "type": "string"
+          }
+        },
+        "title": "CreateSessionRequest",
         "type": "object"
       },
       "CreateUserRequest": {
@@ -889,9 +1349,46 @@
       "EvidenceAddedPayload": {
         "additionalProperties": false,
         "properties": {
+          "doc_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Doc Id"
+          },
+          "page_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Page No"
+          },
           "ref_number": {
             "title": "Ref Number",
             "type": "integer"
+          },
+          "snippet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Snippet"
           },
           "source_kind": {
             "enum": [
@@ -1759,6 +2256,101 @@
         "title": "ParseRevisionDTO",
         "type": "object"
       },
+      "RebuildVectorsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Ids"
+          }
+        },
+        "title": "RebuildVectorsRequest",
+        "type": "object"
+      },
+      "RebuildVectorsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "enqueued_doc_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Enqueued Doc Ids",
+            "type": "array"
+          },
+          "enqueued_task_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Enqueued Task Ids",
+            "type": "array"
+          }
+        },
+        "title": "RebuildVectorsResponse",
+        "type": "object"
+      },
+      "ReindexRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "rebuild_chunks": {
+            "default": false,
+            "title": "Rebuild Chunks",
+            "type": "boolean"
+          },
+          "rebuild_vectors": {
+            "default": true,
+            "title": "Rebuild Vectors",
+            "type": "boolean"
+          }
+        },
+        "title": "ReindexRequest",
+        "type": "object"
+      },
+      "ReindexResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_id": {
+            "format": "uuid",
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "enqueued_task_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Enqueued Task Ids",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "enqueued",
+              "already_ready",
+              "model_not_configured"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_id",
+          "status"
+        ],
+        "title": "ReindexResponse",
+        "type": "object"
+      },
       "ReparseRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1876,6 +2468,44 @@
             "title": "Allowed Doc Ids",
             "type": "array"
           },
+          "degradation_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Degradation Reason"
+          },
+          "missing_vector_doc_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Missing Vector Doc Ids",
+            "type": "array"
+          },
+          "retrieval_mode_actual": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hybrid",
+                  "bm25_only",
+                  "vector_only",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Retrieval Mode Actual"
+          },
           "retrieval_mode_planned": {
             "enum": [
               "hybrid",
@@ -1892,6 +2522,151 @@
           "retrieval_mode_planned"
         ],
         "title": "ScopeSnapshotPayload",
+        "type": "object"
+      },
+      "SessionDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "doc_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_ephemeral": {
+            "title": "Is Ephemeral",
+            "type": "boolean"
+          },
+          "model_slot": {
+            "enum": [
+              "fast_llm",
+              "reasoning_llm"
+            ],
+            "title": "Model Slot",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "scope_type": {
+            "enum": [
+              "document",
+              "project",
+              "library"
+            ],
+            "title": "Scope Type",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "title_is_auto": {
+            "title": "Title Is Auto",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "work_depth": {
+            "enum": [
+              "auto",
+              "fast",
+              "deep"
+            ],
+            "title": "Work Depth",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "is_ephemeral",
+          "scope_type",
+          "title",
+          "title_is_auto",
+          "model_slot",
+          "work_depth",
+          "revision",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SessionDTO",
+        "type": "object"
+      },
+      "SessionDetailResponse": {
+        "additionalProperties": false,
+        "description": "UI-only history view; structurally distinct from ModelPromptRequest (I6).",
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChatMessageDTO"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionDTO"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/ChatTurnSummaryDTO"
+            },
+            "title": "Turns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "title": "SessionDetailResponse",
+        "type": "object"
+      },
+      "SessionListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SessionDTO"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SessionListResponse",
         "type": "object"
       },
       "SetupStatusResponse": {
@@ -2246,6 +3021,217 @@
         "title": "ToolCallStartedPayload",
         "type": "object"
       },
+      "ToolEventDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "args": {
+            "additionalProperties": true,
+            "title": "Args",
+            "type": "object"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "result_digest": {
+            "additionalProperties": true,
+            "title": "Result Digest",
+            "type": "object"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "source_doc_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Source Doc Ids",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "denied",
+              "error"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "tool_name",
+          "status"
+        ],
+        "title": "ToolEventDTO",
+        "type": "object"
+      },
+      "TurnCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Ids"
+          },
+          "model_slot": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fast_llm",
+                  "reasoning_llm"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Slot"
+          },
+          "question": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "retrieval_method": {
+            "default": "hybrid",
+            "enum": [
+              "bm25",
+              "vector",
+              "hybrid"
+            ],
+            "title": "Retrieval Method",
+            "type": "string"
+          },
+          "top_k": {
+            "default": 6,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Top K",
+            "type": "integer"
+          },
+          "viewport": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Viewport"
+          },
+          "work_depth": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "fast",
+                  "deep"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Depth"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "TurnCreateRequest",
+        "type": "object"
+      },
+      "TurnCreatedResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_doc_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Allowed Doc Ids",
+            "type": "array"
+          },
+          "excluded_doc_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Excluded Doc Ids",
+            "type": "array"
+          },
+          "missing_vector_doc_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Missing Vector Doc Ids",
+            "type": "array"
+          },
+          "retrieval_mode_planned": {
+            "enum": [
+              "hybrid",
+              "bm25_only",
+              "vector_only",
+              "none"
+            ],
+            "title": "Retrieval Mode Planned",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          },
+          "turn_id": {
+            "format": "uuid",
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "session_id",
+          "seq",
+          "allowed_doc_ids",
+          "retrieval_mode_planned"
+        ],
+        "title": "TurnCreatedResponse",
+        "type": "object"
+      },
       "TurnEvent": {
         "discriminator": {
           "mapping": {
@@ -2288,6 +3274,156 @@
             "$ref": "#/components/schemas/TurnTerminalEvent"
           }
         ]
+      },
+      "TurnEvidenceDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "bbox": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bbox"
+          },
+          "block_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Id"
+          },
+          "doc_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Id"
+          },
+          "doc_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Title"
+          },
+          "page_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page No"
+          },
+          "rank": {
+            "additionalProperties": true,
+            "title": "Rank",
+            "type": "object"
+          },
+          "ref_number": {
+            "title": "Ref Number",
+            "type": "integer"
+          },
+          "revision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Id"
+          },
+          "snippet": {
+            "title": "Snippet",
+            "type": "string"
+          },
+          "source_kind": {
+            "enum": [
+              "paper_block",
+              "user_note",
+              "annotation"
+            ],
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_tool": {
+            "title": "Source Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref_number",
+          "source_kind",
+          "snippet",
+          "source_tool"
+        ],
+        "title": "TurnEvidenceDTO",
+        "type": "object"
+      },
+      "TurnEvidenceListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TurnEvidenceDTO"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "retrieval_mode_actual": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hybrid",
+                  "bm25_only",
+                  "vector_only",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrieval Mode Actual"
+          },
+          "turn_id": {
+            "format": "uuid",
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id"
+        ],
+        "title": "TurnEvidenceListResponse",
+        "type": "object"
       },
       "TurnTerminalEvent": {
         "additionalProperties": false,
@@ -2337,6 +3473,24 @@
             ],
             "default": null,
             "title": "Error Code"
+          },
+          "retrieval_mode_actual": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hybrid",
+                  "bm25_only",
+                  "vector_only",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Retrieval Mode Actual"
           },
           "status": {
             "enum": [
@@ -3196,6 +4350,66 @@
         ]
       }
     },
+    "/api/v1/documents/{doc_id}/reindex": {
+      "post": {
+        "operationId": "reindex_document_api_v1_documents__doc_id__reindex_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "doc_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Doc Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReindexRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReindexResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reindex Document",
+        "tags": [
+          "indexing"
+        ]
+      }
+    },
     "/api/v1/documents/{doc_id}/reparse": {
       "post": {
         "operationId": "request_reparse_api_v1_documents__doc_id__reparse_post",
@@ -3490,6 +4704,306 @@
         "summary": "Upload Pdfs",
         "tags": [
           "imports"
+        ]
+      }
+    },
+    "/api/v1/indexing/rebuild-vectors": {
+      "post": {
+        "operationId": "rebuild_vectors_api_v1_indexing_rebuild_vectors_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RebuildVectorsRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebuildVectorsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rebuild Vectors",
+        "tags": [
+          "indexing"
+        ]
+      }
+    },
+    "/api/v1/sessions": {
+      "get": {
+        "operationId": "list_sessions_api_v1_sessions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "doc_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Doc Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "document",
+                    "project",
+                    "library"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Sessions",
+        "tags": [
+          "chat"
+        ]
+      },
+      "post": {
+        "operationId": "create_session_api_v1_sessions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Session",
+        "tags": [
+          "chat"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}": {
+      "delete": {
+        "operationId": "delete_session_api_v1_sessions__session_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Session",
+        "tags": [
+          "chat"
+        ]
+      },
+      "get": {
+        "operationId": "get_session_api_v1_sessions__session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Session",
+        "tags": [
+          "chat"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}/turns": {
+      "post": {
+        "operationId": "create_turn_api_v1_sessions__session_id__turns_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurnCreatedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Turn",
+        "tags": [
+          "chat"
         ]
       }
     },
@@ -3925,6 +5439,194 @@
         "summary": "Retry Task",
         "tags": [
           "tasks"
+        ]
+      }
+    },
+    "/api/v1/turns/{turn_id}/citations/{ref_number}": {
+      "get": {
+        "operationId": "locate_citation_api_v1_turns__turn_id__citations__ref_number__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "turn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Turn Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ref_number",
+            "required": true,
+            "schema": {
+              "title": "Ref Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CitationLocateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Locate Citation",
+        "tags": [
+          "chat"
+        ]
+      }
+    },
+    "/api/v1/turns/{turn_id}/events": {
+      "get": {
+        "operationId": "stream_turn_events_api_v1_turns__turn_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "turn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Turn Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Last-Event-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stream Turn Events",
+        "tags": [
+          "chat"
+        ]
+      }
+    },
+    "/api/v1/turns/{turn_id}/evidence": {
+      "get": {
+        "operationId": "get_turn_evidence_api_v1_turns__turn_id__evidence_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "turn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Turn Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurnEvidenceListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Turn Evidence",
+        "tags": [
+          "chat"
+        ]
+      }
+    },
+    "/api/v1/turns/{turn_id}/stop": {
+      "post": {
+        "operationId": "stop_turn_api_v1_turns__turn_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "turn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Turn Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Turn",
+        "tags": [
+          "chat"
         ]
       }
     }

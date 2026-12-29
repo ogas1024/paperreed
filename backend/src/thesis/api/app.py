@@ -12,13 +12,16 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import TypeAdapter
 
 from thesis.api.container import build_container
+from thesis.api.routers.chat import router as chat_router
 from thesis.api.routers.identity import router as identity_router
+from thesis.api.routers.indexing import router as indexing_router
 from thesis.api.routers.library import router as library_router
 from thesis.api.routers.parsing import router as parsing_router
 from thesis.api.routers.tasks import router as tasks_router
 from thesis.api.schemas import ErrorResponse, HealthResponse, TurnEvent
 from thesis.core.config import Settings, get_settings
 from thesis.core.logging import configure_logging
+from thesis.core.model_gateway import ModelGatewayProtocol
 from thesis.core.storage import DomainError, new_id
 
 APP_VERSION = "0.1.0"
@@ -51,7 +54,10 @@ def create_app(
     *,
     model_http_transport: httpx.AsyncBaseTransport | None = None,
     arxiv_http_transport: httpx.AsyncBaseTransport | None = None,
+    l1_http_transport: httpx.AsyncBaseTransport | None = None,
+    model_gateway: ModelGatewayProtocol | None = None,
     arxiv_throttle_seconds: float = 3.0,
+    l1_poll_interval_sec: float = 2.0,
 ) -> FastAPI:
     configure_logging()
     cfg = settings or get_settings()
@@ -59,7 +65,10 @@ def create_app(
         cfg,
         model_http_transport=model_http_transport,
         arxiv_http_transport=arxiv_http_transport,
+        l1_http_transport=l1_http_transport,
+        model_gateway=model_gateway,
         arxiv_throttle_seconds=arxiv_throttle_seconds,
+        l1_poll_interval_sec=l1_poll_interval_sec,
     )
 
     @asynccontextmanager
@@ -100,6 +109,8 @@ def create_app(
     app.include_router(identity_router)
     app.include_router(library_router)
     app.include_router(parsing_router)
+    app.include_router(indexing_router)
+    app.include_router(chat_router)
     app.include_router(tasks_router)
 
     _attach_turn_event_schema(app)

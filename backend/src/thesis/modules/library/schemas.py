@@ -149,3 +149,5 @@ class DocumentFileInfo:
     lifecycle: str
     trashed_at: datetime | None
     active_revision_id: UUID | None
+    title: str = ""
+    arxiv_id: str | None = None

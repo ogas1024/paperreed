@@ -17,6 +17,27 @@ class LibraryRepo:
         )
         return ts.raw.execute(stmt).scalar_one_or_none()
 
+    def list_documents_by_ids(self, ts: TenantSession, doc_ids: list[UUID]) -> list[DocumentModel]:
+        if not doc_ids:
+            return []
+        stmt = select(DocumentModel).where(
+            DocumentModel.user_id == ts.actor.user_id,
+            DocumentModel.id.in_(doc_ids),
+        )
+        return list(ts.raw.execute(stmt).scalars().all())
+
+    def list_all_active_documents(self, ts: TenantSession) -> list[DocumentModel]:
+        stmt = (
+            select(DocumentModel)
+            .where(
+                DocumentModel.user_id == ts.actor.user_id,
+                DocumentModel.lifecycle == "active",
+                DocumentModel.trashed_at.is_(None),
+            )
+            .order_by(DocumentModel.created_at.asc(), DocumentModel.id.asc())
+        )
+        return list(ts.raw.execute(stmt).scalars().all())
+
     def get_document_for_update(self, ts: TenantSession, doc_id: UUID) -> DocumentModel | None:
         stmt = (
             select(DocumentModel)

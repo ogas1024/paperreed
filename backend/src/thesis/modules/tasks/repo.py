@@ -156,6 +156,34 @@ class TaskRepo:
         ).first()
         return row is not None and int(row[0]) == fence and str(row[1]) == "running"
 
+    def update_checkpoint(
+        self,
+        ts: TenantSession,
+        *,
+        task_id: UUID,
+        fence: int,
+        patch: dict[str, Any],
+    ) -> bool:
+        import json
+
+        res = cast(
+            CursorResult[Any],
+            ts.raw.execute(
+                text(
+                    "UPDATE background_tasks "
+                    "SET checkpoint_json = checkpoint_json || CAST(:patch AS jsonb) "
+                    "WHERE user_id = :uid AND id = :tid AND fence = :fence AND status = 'running'"
+                ),
+                {
+                    "uid": ts.actor.user_id,
+                    "tid": task_id,
+                    "fence": fence,
+                    "patch": json.dumps(patch, ensure_ascii=False),
+                },
+            ),
+        )
+        return bool(res.rowcount and res.rowcount > 0)
+
     # --- System-level SECURITY DEFINER functions ---
 
     def claim_tasks(

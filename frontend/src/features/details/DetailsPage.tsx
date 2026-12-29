@@ -122,18 +122,42 @@ export function DetailsPage() {
   });
 
   const reparseMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (channel: "l0_pymupdf" | "l1_mineru_vlm" | "l1_paddle_vl") => {
       if (!docId) throw new Error("Missing docId");
       const { error } = await apiClient.POST("/api/v1/documents/{doc_id}/reparse", {
         params: { path: { doc_id: docId } },
-        body: { channel: "l0_pymupdf" },
+        body: { channel },
       });
-      if (error) throw new Error("发起重新解析失败");
+      if (error) throw new Error("发起重新解析失败（请确认对应解析服务已配置）");
     },
     onSuccess: () => {
+      setSaveMsg("已提交解析任务，可在任务中心查看进度。");
       void queryClient.invalidateQueries({ queryKey: ["document", docId] });
       void queryClient.invalidateQueries({ queryKey: ["tasks"] });
     },
+    onError: (err: Error) => setSaveMsg(err.message),
+  });
+
+  const reindexMutation = useMutation({
+    mutationFn: async () => {
+      if (!docId) throw new Error("Missing docId");
+      const { data, error } = await apiClient.POST("/api/v1/documents/{doc_id}/reindex", {
+        params: { path: { doc_id: docId } },
+        body: { rebuild_chunks: false, rebuild_vectors: true },
+      });
+      if (error || !data) throw new Error("发起向量补建失败");
+      return data;
+    },
+    onSuccess: (res) => {
+      setSaveMsg(
+        res.status === "model_not_configured"
+          ? "尚未配置 Embedding 模型，无法补建向量索引。"
+          : "已提交向量索引补建任务。",
+      );
+      void queryClient.invalidateQueries({ queryKey: ["document", docId] });
+      void queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    },
+    onError: (err: Error) => setSaveMsg(err.message),
   });
 
   const attachMutation = useMutation({
@@ -206,10 +230,26 @@ export function DetailsPage() {
             variant="secondary"
             size="sm"
             disabled={!doc.pdf_url || reparseMutation.isPending}
-            onClick={() => reparseMutation.mutate()}
+            onClick={() => reparseMutation.mutate("l0_pymupdf")}
           >
             <RefreshCw className="size-3.5" />
             重新 L0 解析
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!doc.pdf_url || reparseMutation.isPending}
+            onClick={() => reparseMutation.mutate("l1_mineru_vlm")}
+          >
+            L1 MinerU 解析
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!doc.active_revision_id || reindexMutation.isPending}
+            onClick={() => reindexMutation.mutate()}
+          >
+            补建向量索引
           </Button>
           {doc.pdf_url && (
             <Link to={`/reader/${doc.id}`}>
@@ -229,6 +269,12 @@ export function DetailsPage() {
         </Badge>
         <Badge variant={doc.parse_status === "ready" ? "success" : "warning"} className="font-mono">
           parse: {doc.parse_status}
+        </Badge>
+        <Badge variant={doc.bm25_status === "ready" ? "success" : "neutral"} className="font-mono">
+          bm25: {doc.bm25_status}
+        </Badge>
+        <Badge variant={doc.vector_status === "ready" ? "success" : "neutral"} className="font-mono">
+          vector: {doc.vector_status}
         </Badge>
         <Badge variant="neutral" className="font-mono">
           @{doc.citation_key}

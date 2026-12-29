@@ -8,10 +8,18 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from thesis.core.config import Settings
 from thesis.core.db import build_engine, build_session_factory
+from thesis.core.model_gateway import HttpModelGateway, ModelGatewayProtocol
 from thesis.core.storage import TenantStorage
+from thesis.modules.anchoring.service import AnchoringService
+from thesis.modules.chat.answer import AnswerService
+from thesis.modules.chat.scope import ScopeResolver
+from thesis.modules.chat.service import ChatService
+from thesis.modules.evaluation.service import EvaluationService
 from thesis.modules.identity.service import IdentityService
+from thesis.modules.indexing.service import IndexService
 from thesis.modules.library.service import IngestionService, LibraryService
 from thesis.modules.parsing.service import ParsingService
+from thesis.modules.retrieval.service import RetrievalService
 from thesis.modules.tasks.service import TaskService
 
 
@@ -21,11 +29,18 @@ class ServiceContainer:
     engine: Engine
     session_factory: sessionmaker[Session]
     storage: TenantStorage
+    model_gateway: ModelGatewayProtocol
     identity: IdentityService
     tasks: TaskService
+    anchoring: AnchoringService
     ingestion: IngestionService
     library: LibraryService
     parsing: ParsingService
+    indexing: IndexService
+    retrieval: RetrievalService
+    answer: AnswerService
+    chat: ChatService
+    evaluation: EvaluationService
 
     def check_database(self) -> bool:
         try:
@@ -44,11 +59,18 @@ def build_container(
     *,
     model_http_transport: httpx.AsyncBaseTransport | None = None,
     arxiv_http_transport: httpx.AsyncBaseTransport | None = None,
+    l1_http_transport: httpx.AsyncBaseTransport | None = None,
+    model_gateway: ModelGatewayProtocol | None = None,
     arxiv_throttle_seconds: float = 3.0,
+    l1_poll_interval_sec: float = 2.0,
 ) -> ServiceContainer:
     engine = build_engine(settings.database_url)
     session_factory = build_session_factory(engine)
     storage = TenantStorage(settings.data_dir)
+    gateway: ModelGatewayProtocol = model_gateway or HttpModelGateway(
+        allow_private=settings.outbound_allow_private,
+        transport=model_http_transport,
+    )
     identity = IdentityService(
         session_factory=session_factory,
         settings=settings,
@@ -56,6 +78,7 @@ def build_container(
         http_transport=model_http_transport,
     )
     tasks = TaskService(session_factory=session_factory)
+    anchoring = AnchoringService()
     ingestion = IngestionService(
         session_factory=session_factory,
         settings=settings,
@@ -76,15 +99,69 @@ def build_container(
         identity_service=identity,
         library_service=library,
         task_service=tasks,
+        anchoring_service=anchoring,
+        allow_private=settings.outbound_allow_private,
+        l1_http_transport=l1_http_transport or model_http_transport,
+        l1_poll_interval_sec=l1_poll_interval_sec,
+    )
+    indexing = IndexService(
+        session_factory=session_factory,
+        identity_service=identity,
+        library_service=library,
+        parsing_service=parsing,
+        task_service=tasks,
+        model_gateway=gateway,
+    )
+    retrieval = RetrievalService(
+        session_factory=session_factory,
+        identity_service=identity,
+        index_service=indexing,
+        parsing_service=parsing,
+        model_gateway=gateway,
+    )
+    scope_resolver = ScopeResolver(
+        identity_service=identity,
+        library_service=library,
+        index_service=indexing,
+    )
+    answer = AnswerService(
+        identity_service=identity,
+        retrieval_service=retrieval,
+        model_gateway=gateway,
+    )
+    chat = ChatService(
+        session_factory=session_factory,
+        library_service=library,
+        scope_resolver=scope_resolver,
+        answer_service=answer,
+    )
+    evaluation = EvaluationService(
+        session_factory=session_factory,
+        identity_service=identity,
+        ingestion_service=ingestion,
+        library_service=library,
+        parsing_service=parsing,
+        indexing_service=indexing,
+        retrieval_service=retrieval,
+        answer_service=answer,
+        anchoring_service=anchoring,
+        model_gateway=gateway,
     )
     return ServiceContainer(
         settings=settings,
         engine=engine,
         session_factory=session_factory,
         storage=storage,
+        model_gateway=gateway,
         identity=identity,
         tasks=tasks,
+        anchoring=anchoring,
         ingestion=ingestion,
         library=library,
         parsing=parsing,
+        indexing=indexing,
+        retrieval=retrieval,
+        answer=answer,
+        chat=chat,
+        evaluation=evaluation,
     )

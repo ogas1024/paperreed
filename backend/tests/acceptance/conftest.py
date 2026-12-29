@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import subprocess
-from collections.abc import Generator
+from collections.abc import AsyncIterator, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +19,14 @@ from sqlalchemy import create_engine, text
 from thesis.api.app import create_app
 from thesis.api.container import ServiceContainer
 from thesis.core.config import Settings
+from thesis.core.model_gateway import (
+    ChatCompletionResult,
+    GatewayCredentials,
+    ModelGatewayProtocol,
+    ModelPromptRequest,
+    RerankHit,
+    l2_normalize,
+)
 from thesis.worker.main import WorkerRunner
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -108,11 +116,130 @@ def _ensure_migrated_and_clean(super_url: str) -> None:
     super_engine.dispose()
 
 
+def make_multipage_pdf_bytes(title: str, pages_body: list[str]) -> bytes:
+    doc: Any = fitz.open()
+    for idx, body in enumerate(pages_body):
+        page: Any = doc.new_page(width=612, height=792)
+        if idx == 0:
+            page.insert_text((72, 72), title, fontsize=18)
+            page.insert_textbox(fitz.Rect(72, 130, 540, 720), body, fontsize=11)
+        else:
+            page.insert_textbox(fitz.Rect(72, 72, 540, 720), body, fontsize=11)
+    data = bytes(doc.tobytes())
+    doc.close()
+    return data
+
+
+class FakeModelGateway:
+    """Deterministic test double for embeddings, cross-lingual expansion, and RAG answers."""
+
+    _SEMANTIC_CONCEPTS: tuple[tuple[str, ...], ...] = (
+        ("frequency", "fourier", "dft", "2d-dft", "频域", "傅里叶", "分解", "decomposition"),
+        ("wavelet", "dwt", "subband", "sub-band", "小波", "子带", "causal"),
+        ("psnr", "ssim", "ablation", "消融", "db", "0.83", "metric", "提升"),
+        ("retinex", "illumination", "reflectance", "transformer", "光照", "反射"),
+        ("diffusion", "checkerboard", "denoising", "扩散", "采样", "伪影"),
+        ("hvi", "srgb", "hsv", "color", "颜色空间", "亮度"),
+        ("sentinel", "alpha-omega", "secret", "private"),
+        ("offline", "zero-wait", "reading", "fallback"),
+    )
+
+    def __init__(
+        self,
+        *,
+        dim: int = 16,
+        answer_text: str | None = None,
+        expansion_map: dict[str, list[str]] | None = None,
+    ) -> None:
+        self.dim = dim
+        self.answer_text = answer_text
+        self.expansion_map = expansion_map or {}
+        self.embed_calls: list[list[str]] = []
+        self.chat_calls: list[ModelPromptRequest] = []
+
+    def _encode_one(self, text: str) -> list[float]:
+        low = text.lower()
+        vec = [0.01] * self.dim
+        for idx, kws in enumerate(self._SEMANTIC_CONCEPTS):
+            if idx >= self.dim:
+                break
+            hits = sum(1 for kw in kws if kw in low)
+            if hits > 0:
+                vec[idx] += float(hits) * 2.0
+        # Add deterministic hash features in remaining dims
+        for tok in low.split():
+            h = sum(ord(ch) for ch in tok) % self.dim
+            vec[h] += 0.15
+        return l2_normalize(vec)
+
+    async def embed(self, creds: GatewayCredentials, texts: list[str]) -> list[list[float]]:
+        _ = creds
+        self.embed_calls.append(list(texts))
+        return [self._encode_one(t) for t in texts]
+
+    def _build_reply(self, prompt: ModelPromptRequest) -> str:
+        if prompt.purpose == "query_expansion":
+            q = prompt.messages[-1].content
+            for key, terms in self.expansion_map.items():
+                if key in q:
+                    return f'{{"terms": {terms!r}}}'.replace("'", '"')
+            return '{"terms": ["frequency decomposition", "PSNR", "ablation"]}'
+        if self.answer_text is not None:
+            return self.answer_text
+        user_content = prompt.messages[-1].content
+        if "[1]" in user_content:
+            return "根据授权原文，所问方法与实验结论均有明确说明 [1]。"
+        return "当前所选材料未提供充分依据。"
+
+    async def chat_complete(
+        self, creds: GatewayCredentials, prompt: ModelPromptRequest
+    ) -> ChatCompletionResult:
+        self.chat_calls.append(prompt)
+        content = self._build_reply(prompt)
+        return ChatCompletionResult(
+            content=content,
+            model=creds.model_name,
+            prompt_tokens=64,
+            completion_tokens=24,
+            ttft_ms=5,
+            duration_ms=10,
+            raw_response={"model": creds.model_name, "content": content},
+        )
+
+    async def chat_stream(
+        self, creds: GatewayCredentials, prompt: ModelPromptRequest
+    ) -> AsyncIterator[str]:
+        _ = creds
+        self.chat_calls.append(prompt)
+        content = self._build_reply(prompt)
+        mid = max(1, len(content) // 2)
+        yield content[:mid]
+        if content[mid:]:
+            yield content[mid:]
+
+    async def rerank(
+        self,
+        creds: GatewayCredentials,
+        *,
+        query: str,
+        documents: list[str],
+        top_n: int,
+    ) -> list[RerankHit]:
+        _ = (creds, query)
+        return [
+            RerankHit(index=i, score=float(len(documents) - i))
+            for i in range(min(top_n, len(documents)))
+        ]
+
+
 def build_live_env(
     tmp_path: Path,
     *,
     model_transport: httpx.AsyncBaseTransport | None = None,
     arxiv_transport: httpx.AsyncBaseTransport | None = None,
+    l1_transport: httpx.AsyncBaseTransport | None = None,
+    model_gateway: ModelGatewayProtocol | None = None,
+    l1_poll_interval_sec: float = 0.0,
 ) -> Generator[LiveEnv]:
     super_url = _super_db_url()
     _ensure_migrated_and_clean(super_url)
@@ -133,7 +260,10 @@ def build_live_env(
         settings,
         model_http_transport=model_transport,
         arxiv_http_transport=arxiv_transport,
+        l1_http_transport=l1_transport,
+        model_gateway=model_gateway,
         arxiv_throttle_seconds=0.0,
+        l1_poll_interval_sec=l1_poll_interval_sec,
     )
     container: ServiceContainer = app.state.container
     worker = WorkerRunner(container, worker_id="test-worker")

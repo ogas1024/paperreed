@@ -1,0 +1,16 @@
+# EXP-001 Frozen Corpus Snapshot Configuration (7 Low-Light Image Enhancement papers)
+# Strictly indexes PDF originals only; datasets/my_references/ is NEVER imported.
+
+snapshot_name = "llie-core-v1"
+eval_username = "eval"
+dataset_manifest = "datasets/manifest.json"
+include_slugs = [
+  "CWNet",
+  "DMFourLLIE",
+  "FRBNet",
+  "HVI-CIDNet",
+  "MDMS",
+  "Retinexformer",
+  "WalMaFa",
+]
+channel = "l0_pymupdf"

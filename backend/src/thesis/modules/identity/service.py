@@ -20,6 +20,7 @@ from thesis.core.config import ALL_MODEL_SLOTS, ModelSlot, Settings
 from thesis.core.crypto import CredentialVault
 from thesis.core.db import Actor, open_system_session, open_tenant_session
 from thesis.core.logging import redact_sensitive_text
+from thesis.core.model_gateway import GatewayCredentials
 from thesis.core.naming import make_storage_dir_name
 from thesis.core.network import validate_outbound_url
 from thesis.core.storage import DomainError, TenantStorage, new_id, utc_now
@@ -63,6 +64,15 @@ class ResolvedModelCredentials:
     model_name: str
     api_key: str
     extra_params: dict[str, object]
+
+
+@dataclass(frozen=True, slots=True)
+class EmbeddingSpaceInfo:
+    id: UUID
+    provider_fingerprint: str
+    model_name: str
+    dim: int
+    is_normalized: bool
 
 
 class _LoginRateLimiter:
@@ -652,3 +662,104 @@ class IdentityService:
             detail=detail,
             tested_at=tested_at,
         )
+
+    def has_model_configured(self, actor: Actor, slot: ModelSlot) -> bool:
+        try:
+            self.resolve_credentials(actor, slot)
+            return True
+        except DomainError:
+            return False
+
+    def resolve_gateway_credentials(self, actor: Actor, slot: ModelSlot) -> GatewayCredentials:
+        creds = self.resolve_credentials(actor, slot)
+        return GatewayCredentials(
+            slot=creds.slot,
+            base_url=creds.base_url,
+            model_name=creds.model_name,
+            api_key=creds.api_key,
+            extra_params=dict(creds.extra_params),
+        )
+
+    @staticmethod
+    def compute_model_fingerprint(base_url: str, model_name: str) -> str:
+        return _provider_fingerprint(base_url, model_name)
+
+    def get_active_embedding_space(self, actor: Actor) -> EmbeddingSpaceInfo | None:
+        with open_tenant_session(self._factory, actor) as ts:
+            cfg = self._repo.get_model_config(ts, "embedding")
+            if cfg is None or not cfg.is_enabled or cfg.embedding_space_id is None:
+                return None
+            space = self._repo.get_embedding_space_by_id(ts, cfg.embedding_space_id)
+            if space is None:
+                return None
+            return EmbeddingSpaceInfo(
+                id=space.id,
+                provider_fingerprint=space.provider_fingerprint,
+                model_name=space.model_name,
+                dim=space.dim,
+                is_normalized=space.is_normalized,
+            )
+
+    def ensure_embedding_space(
+        self, actor: Actor, *, creds: ResolvedModelCredentials, observed_dim: int
+    ) -> EmbeddingSpaceInfo:
+        if observed_dim < 8 or observed_dim > 8192:
+            raise DomainError("INVALID_DIM", f"Invalid embedding dimension {observed_dim}")
+        fp = _provider_fingerprint(creds.base_url, creds.model_name)
+        now = utc_now()
+        with open_tenant_session(self._factory, actor) as ts:
+            space = self._repo.get_embedding_space(ts, provider_fingerprint=fp, dim=observed_dim)
+            if space is None:
+                space = self._repo.create_embedding_space(
+                    ts,
+                    EmbeddingSpaceModel(
+                        id=new_id(),
+                        user_id=actor.user_id,
+                        provider_fingerprint=fp,
+                        model_name=creds.model_name,
+                        dim=observed_dim,
+                        is_normalized=True,
+                        retired_at=None,
+                        created_at=now,
+                    ),
+                )
+            cfg = self._repo.get_model_config(ts, "embedding")
+            if cfg is not None and cfg.embedding_space_id != space.id:
+                self._repo.retire_other_embedding_spaces(ts, keep_id=space.id, now=now)
+                cfg.embedding_space_id = space.id
+                cfg.updated_at = now
+                ts.raw.flush()
+            return EmbeddingSpaceInfo(
+                id=space.id,
+                provider_fingerprint=space.provider_fingerprint,
+                model_name=space.model_name,
+                dim=space.dim,
+                is_normalized=space.is_normalized,
+            )
+
+    def ensure_eval_actor(self, username: str = "eval") -> Actor:
+        """Create or load the dedicated EXP-001 evaluation tenant account."""
+        now = utc_now()
+        with open_system_session(self._factory) as session:
+            existing = self._repo.get_user_by_username(session, username)
+            if existing is not None:
+                role: Literal["admin", "user"] = "admin" if existing.role == "admin" else "user"
+                return Actor(user_id=existing.id, role=role, session_epoch=existing.session_epoch)
+            user_id = new_id()
+            storage_dir = make_storage_dir_name(username, user_id)
+            user = UserModel(
+                id=user_id,
+                username=username,
+                password_hash=self._hasher.hash(secrets.token_urlsafe(24)),
+                role="user",
+                is_active=True,
+                session_epoch=0,
+                storage_dir_name=storage_dir,
+                preferences_json={"schema_version": 1, "eval_account": True},
+                created_at=now,
+                updated_at=now,
+            )
+            self._repo.create_user(session, user)
+            actor = Actor(user_id=user.id, role="user", session_epoch=0)
+        self._storage.ensure_user_root(storage_dir)
+        return actor

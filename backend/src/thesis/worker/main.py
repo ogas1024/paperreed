@@ -8,6 +8,7 @@ import signal
 import socket
 import time
 from types import FrameType
+from typing import Literal, cast
 from uuid import UUID
 
 from thesis.api.container import ServiceContainer, build_container
@@ -15,13 +16,14 @@ from thesis.core.config import get_settings
 from thesis.core.db import Actor
 from thesis.core.logging import configure_logging
 from thesis.core.storage import DomainError
+from thesis.modules.parsing.schemas import ParserChannel
 from thesis.modules.tasks.schemas import ClaimedTaskRef, TaskKind
 
 logger = logging.getLogger("thesis.worker")
 _running = True
 
-CPU_KINDS: list[TaskKind] = ["parse_l0", "publish_revision"]
-IO_KINDS: list[TaskKind] = ["arxiv_fetch"]
+CPU_KINDS: list[TaskKind] = ["parse_l0", "build_chunks", "publish_revision"]
+IO_KINDS: list[TaskKind] = ["arxiv_fetch", "parse_l1", "embed_chunks"]
 LEASE_RENEW_INTERVAL_SEC = 20.0
 RECOVER_INTERVAL_SEC = 60.0
 
@@ -114,10 +116,68 @@ class WorkerRunner:
             )
             return
 
+        if kind == "parse_l1":
+            raw_channel = target.get("channel")
+            raw_req = target.get("requested_by", "auto")
+            if doc_id is None or raw_channel not in ("l1_mineru_vlm", "l1_paddle_vl"):
+                raise DomainError("INVALID_TASK", "parse_l1 missing doc_id or valid channel")
+            req_by: Literal["auto", "user", "failover", "eval"]
+            if raw_req == "user":
+                req_by = "user"
+            elif raw_req == "failover":
+                req_by = "failover"
+            elif raw_req == "eval":
+                req_by = "eval"
+            else:
+                req_by = "auto"
+            await self._container.parsing.execute_parse_l1(
+                actor,
+                doc_id=doc_id,
+                channel=cast(ParserChannel, raw_channel),
+                requested_by=req_by,
+                task_id=ref.task_id,
+                fence=ref.fence,
+            )
+            return
+
+        if kind == "build_chunks":
+            raw_rev = target.get("revision_id")
+            if doc_id is None or not isinstance(raw_rev, str):
+                raise DomainError("INVALID_TASK", "build_chunks missing doc_id or revision_id")
+            await asyncio.to_thread(
+                self._container.indexing.execute_build_chunks,
+                actor,
+                doc_id=doc_id,
+                revision_id=UUID(raw_rev),
+                is_online=bool(target.get("is_online", True)),
+                auto_publish=bool(target.get("auto_publish", True)),
+                wait_for_embed=bool(target.get("wait_for_embed", False)),
+                task_id=ref.task_id,
+                fence=ref.fence,
+            )
+            return
+
+        if kind == "embed_chunks":
+            raw_cs = target.get("chunk_set_id")
+            raw_rev = target.get("revision_id")
+            if doc_id is None or not isinstance(raw_cs, str):
+                raise DomainError("INVALID_TASK", "embed_chunks missing doc_id or chunk_set_id")
+            await self._container.indexing.execute_embed_chunks(
+                actor,
+                doc_id=doc_id,
+                chunk_set_id=UUID(raw_cs),
+                revision_id=UUID(raw_rev) if isinstance(raw_rev, str) else None,
+                publish_after=bool(target.get("publish_after", False)),
+                task_id=ref.task_id,
+                fence=ref.fence,
+            )
+            return
+
         if kind == "publish_revision":
             raw_rev = target.get("revision_id")
             if doc_id is None or not isinstance(raw_rev, str):
                 raise DomainError("INVALID_TASK", "publish_revision missing doc_id or revision_id")
+            raw_vs = target.get("vector_status")
             await asyncio.to_thread(
                 self._container.parsing.execute_publish_revision,
                 actor,
@@ -125,6 +185,8 @@ class WorkerRunner:
                 revision_id=UUID(raw_rev),
                 task_id=ref.task_id,
                 fence=ref.fence,
+                bm25_ready=bool(target.get("bm25_ready", True)),
+                vector_status=raw_vs if isinstance(raw_vs, str) else None,
             )
             return
 

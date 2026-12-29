@@ -1,0 +1,51 @@
+# EXP-001 Development Split Configuration (BM25 vs Vector vs Hybrid & Chunk Size ablation)
+
+run_name = "llie-dev"
+snapshot_name = "llie-core-v1"
+eval_username = "eval"
+questions_path = "experiments/questions/llie-dev.jsonl"
+split = "dev"
+output_dir = "experiments/runs"
+ks = [1, 3, 5, 10]
+seed = 42
+model_slot = "reasoning_llm"
+
+[[variants]]
+name = "bm25_p512"
+method = "bm25"
+chunk_mode = "paragraph"
+chunk_size = 512
+overlap_ratio = 0.10
+top_k = 5
+expansion = "off"
+rerank = false
+
+[[variants]]
+name = "vector_p512"
+method = "vector"
+chunk_mode = "paragraph"
+chunk_size = 512
+overlap_ratio = 0.10
+top_k = 5
+expansion = "off"
+rerank = false
+
+[[variants]]
+name = "hybrid_p512"
+method = "hybrid"
+chunk_mode = "paragraph"
+chunk_size = 512
+overlap_ratio = 0.10
+top_k = 5
+expansion = "off"
+rerank = false
+
+[[variants]]
+name = "hybrid_p256"
+method = "hybrid"
+chunk_mode = "paragraph"
+chunk_size = 256
+overlap_ratio = 0.10
+top_k = 5
+expansion = "off"
+rerank = false

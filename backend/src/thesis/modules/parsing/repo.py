@@ -79,6 +79,28 @@ class ParsingRepo:
         )
         return list(ts.raw.execute(stmt).scalars().all())
 
+    def list_blocks_by_ids(
+        self, ts: TenantSession, block_ids: list[UUID]
+    ) -> list[DocumentBlockModel]:
+        if not block_ids:
+            return []
+        stmt = select(DocumentBlockModel).where(
+            DocumentBlockModel.user_id == ts.actor.user_id,
+            DocumentBlockModel.id.in_(block_ids),
+        )
+        return list(ts.raw.execute(stmt).scalars().all())
+
+    def list_pdf_pages(self, ts: TenantSession, doc_id: UUID) -> list[PdfPageModel]:
+        stmt = (
+            select(PdfPageModel)
+            .where(
+                PdfPageModel.user_id == ts.actor.user_id,
+                PdfPageModel.doc_id == doc_id,
+            )
+            .order_by(PdfPageModel.page_no.asc())
+        )
+        return list(ts.raw.execute(stmt).scalars().all())
+
     def get_block(
         self, ts: TenantSession, *, doc_id: UUID, block_id: UUID
     ) -> DocumentBlockModel | None:

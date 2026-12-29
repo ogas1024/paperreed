@@ -9,7 +9,7 @@ import httpx
 from sqlalchemy.orm import Session, sessionmaker
 
 from thesis.core.config import Settings
-from thesis.core.db import Actor, open_tenant_session
+from thesis.core.db import Actor, TenantSession, open_tenant_session
 from thesis.core.naming import canonicalize_arxiv_id, generate_citation_key, make_document_slug
 from thesis.core.storage import DomainError, TenantStorage, new_id, utc_now
 from thesis.modules.identity.service import IdentityService
@@ -333,6 +333,9 @@ class IngestionService:
                         dedupe_key=f"parse_l0:{doc.id}:{staged.sha256.hex()}",
                         priority=10,
                     )
+                    self._enqueue_auto_l1_in_tx(
+                        ts, actor=actor, doc_id=doc.id, sha_hex=staged.sha256.hex()
+                    )
                 return ImportReceiptDTO(
                     id=item.id,
                     batch_id=batch_id,
@@ -630,6 +633,9 @@ class IngestionService:
                         parse_status="pending",
                     ),
                 )
+                self._enqueue_auto_l1_in_tx(
+                    ts, actor=actor, doc_id=doc.id, sha_hex=staged.sha256.hex()
+                )
         finally:
             staged.temp_path.unlink(missing_ok=True)
 
@@ -674,10 +680,32 @@ class IngestionService:
                         parse_status="failed" if fast_meta.corrupt else "pending",
                     ),
                 )
+                if not fast_meta.corrupt:
+                    self._enqueue_auto_l1_in_tx(
+                        ts, actor=actor, doc_id=doc.id, sha_hex=staged.sha256.hex()
+                    )
                 ts.raw.refresh(doc)
                 return _to_document_dto(doc)
         finally:
             staged.temp_path.unlink(missing_ok=True)
+
+    def _enqueue_auto_l1_in_tx(
+        self, ts: TenantSession, *, actor: Actor, doc_id: UUID, sha_hex: str
+    ) -> None:
+        channel: str | None = None
+        if self._identity.has_model_configured(actor, "parser_mineru"):
+            channel = "l1_mineru_vlm"
+        elif self._identity.has_model_configured(actor, "parser_paddle"):
+            channel = "l1_paddle_vl"
+        if channel is not None:
+            self._tasks.enqueue_in_tx(
+                ts,
+                kind="parse_l1",
+                doc_id=doc_id,
+                target_json={"channel": channel, "requested_by": "auto"},
+                dedupe_key=f"parse_l1:{doc_id}:{channel}:{sha_hex}",
+                priority=50,
+            )
 
 
 class LibraryService:
@@ -839,7 +867,19 @@ class LibraryService:
                 lifecycle=doc.lifecycle,
                 trashed_at=doc.trashed_at,
                 active_revision_id=doc.active_revision_id,
+                title=doc.title,
+                arxiv_id=doc.arxiv_id,
             )
+
+    def get_documents_by_ids(self, actor: Actor, doc_ids: list[UUID]) -> list[DocumentDTO]:
+        with open_tenant_session(self._factory, actor) as ts:
+            rows = self._repo.list_documents_by_ids(ts, doc_ids)
+            return [_to_document_dto(r) for r in rows]
+
+    def list_all_active_documents(self, actor: Actor) -> list[DocumentDTO]:
+        with open_tenant_session(self._factory, actor) as ts:
+            rows = self._repo.list_all_active_documents(ts)
+            return [_to_document_dto(r) for r in rows]
 
     def resolve_pdf_path(self, actor: Actor, doc_id: UUID) -> Path:
         info = self.get_document_file_info(actor, doc_id)
