@@ -292,9 +292,31 @@ source_modules = [
     "thesis.modules.indexing",
     "thesis.modules.retrieval",
     "thesis.modules.chat",
+    "thesis.modules.translation",
     "thesis.modules.evaluation",
 ]
 forbidden_modules = [
     "thesis.modules.notes.repo",
     "thesis.modules.notes.models",
+]
+
+[[tool.importlinter.contracts]]
+name = "Cross-module imports must not access translation internals"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "thesis.modules.identity",
+    "thesis.modules.library",
+    "thesis.modules.parsing",
+    "thesis.modules.tasks",
+    "thesis.modules.anchoring",
+    "thesis.modules.indexing",
+    "thesis.modules.retrieval",
+    "thesis.modules.chat",
+    "thesis.modules.notes",
+    "thesis.modules.evaluation",
+]
+forbidden_modules = [
+    "thesis.modules.translation.repo",
+    "thesis.modules.translation.models",
 ]

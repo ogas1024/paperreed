@@ -47,6 +47,10 @@ class Settings(BaseSettings):
         default="postgresql+psycopg://thesis_app:thesis_app@localhost:5432/thesis",
         alias="DATABASE_URL",
     )
+    database_migration_url: str | None = Field(
+        default=None,
+        alias="DATABASE_MIGRATION_URL",
+    )
     data_dir: Path = Field(default=Path("/data"), alias="DATA_DIR")
     static_dir: Path | None = Field(default=None, alias="STATIC_DIR")
     app_master_key: str = Field(default="", alias="APP_MASTER_KEY")

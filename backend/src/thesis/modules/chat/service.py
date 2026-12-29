@@ -27,6 +27,8 @@ from thesis.core.events import (
     TurnTerminalEvent,
     TurnTerminalPayload,
 )
+from thesis.core.logging import redact_sensitive_text
+from thesis.core.naming import sanitize_filename_prefix
 from thesis.core.storage import DomainError, new_id, utc_now
 from thesis.modules.agent.service import should_use_agent_mode
 from thesis.modules.anchoring.service import AnchoringService
@@ -279,6 +281,61 @@ class ChatService:
     def gc_expired_ephemeral(self, actor: Actor) -> int:
         with open_tenant_session(self._factory, actor) as ts:
             return self._repo.delete_expired_ephemeral(ts, utc_now())
+
+    def export_markdown(self, actor: Actor, session_id: UUID) -> tuple[str, str]:
+        """Export full chat session with paper titles, pages, and excerpts; zero API keys (V13)."""
+        detail = self.get_session_detail(actor, session_id)
+        sess = detail.session
+        lines: list[str] = [
+            f"# {sess.title}",
+            "",
+            f"- 范围类型: `{sess.scope_type}`",
+            f"- 创建时间: {sess.created_at.isoformat()}",
+            f"- 模型档位: `{sess.model_slot}` / 工作深度: `{sess.work_depth}`",
+            "",
+            "---",
+            "",
+        ]
+        ev_by_turn = {t.id: {e.ref_number: e for e in t.evidence} for t in detail.turns}
+        msgs_by_turn: dict[UUID, list[ChatMessageDTO]] = {}
+        for m in detail.messages:
+            msgs_by_turn.setdefault(m.turn_id, []).append(m)
+
+        for turn in detail.turns:
+            lines.append(f"## Turn {turn.seq}")
+            lines.append("")
+            turn_msgs = msgs_by_turn.get(turn.id, [])
+            ev_map = ev_by_turn.get(turn.id, {})
+            for m in turn_msgs:
+                role_label = "用户提问" if m.role == "user" else "AI 回答"
+                lines.append(f"### {role_label}")
+                lines.append("")
+                lines.append(redact_sensitive_text(m.content_md.strip()))
+                lines.append("")
+                if m.role == "assistant" and m.citations:
+                    lines.append("#### 引用出处")
+                    lines.append("")
+                    for c in m.citations:
+                        ev = ev_map.get(c.ref_number)
+                        doc_title = (
+                            (ev.doc_title if ev and ev.doc_title else None)
+                            or c.doc_title
+                            or "未知文献"
+                        )
+                        page_no = c.page_no or (ev.page_no if ev else None)
+                        page_str = f"p.{page_no}" if page_no else "p.?"
+                        raw_snippet = c.snippet or (ev.snippet if ev else "")
+                        snippet = raw_snippet.replace("\n", " ").strip()
+                        lines.append(
+                            f"- `[{c.ref_number}]` **{doc_title}** ({page_str}): "
+                            f"{redact_sensitive_text(snippet[:300])}"
+                        )
+                    lines.append("")
+            lines.append("---")
+            lines.append("")
+
+        filename = f"{sanitize_filename_prefix(sess.title, max_bytes=64)}--chat.md"
+        return filename, "\n".join(lines).strip() + "\n"
 
     def get_session_detail(self, actor: Actor, session_id: UUID) -> SessionDetailResponse:
         with open_tenant_session(self._factory, actor) as ts:

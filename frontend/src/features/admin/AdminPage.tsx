@@ -38,6 +38,16 @@ export function AdminPage() {
     },
   });
 
+  const healthQuery = useQuery({
+    queryKey: ["ops", "health"],
+    refetchInterval: 10000,
+    queryFn: async () => {
+      const { data, error } = await apiClient.GET("/api/v1/health");
+      if (error || !data) throw new Error("无法加载健康状态");
+      return data;
+    },
+  });
+
   const createUserMutation = useMutation({
     mutationFn: async () => {
       const { data, error } = await apiClient.POST("/api/v1/admin/users", {
@@ -140,6 +150,30 @@ export function AdminPage() {
             <CardDescription>仅展示全局账号数与后台任务聚合计数，零业务正文。</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3 text-[13px]">
+            {healthQuery.data && (
+              <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 font-mono text-[11.5px]">
+                <Badge
+                  variant={
+                    healthQuery.data.status === "ok"
+                      ? "success"
+                      : healthQuery.data.status === "maintenance"
+                        ? "warning"
+                        : "destructive"
+                  }
+                >
+                  {healthQuery.data.status}
+                </Badge>
+                <span>DB: {healthQuery.data.database}</span>
+                <span>存储: {healthQuery.data.storage_writable ? "可写" : "异常"}</span>
+                <span>模式: {healthQuery.data.maintenance_mode}</span>
+                <span>v{healthQuery.data.version}</span>
+                <span>
+                  任务(待跑/运行/失败/阻塞): {healthQuery.data.tasks_queued}/
+                  {healthQuery.data.tasks_running}/{healthQuery.data.tasks_failed}/
+                  {healthQuery.data.tasks_blocked}
+                </span>
+              </div>
+            )}
             {diagQuery.data ? (
               <>
                 <div className="flex items-center gap-4 font-mono text-[12px]">

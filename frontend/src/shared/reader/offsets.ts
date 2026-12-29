@@ -33,7 +33,7 @@ export interface CssRect {
 }
 
 export interface ReadingJumpPoint {
-  viewMode: "pdf" | "structured";
+  viewMode: "pdf" | "structured" | "zh" | "bilingual";
   pageNo: number;
   blockId?: string | null;
   label?: string;

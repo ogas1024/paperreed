@@ -9,7 +9,9 @@ import typer
 
 from thesis.api.app import create_app
 from thesis.api.container import build_container
+from thesis.core.backup import create_backup, restore_backup
 from thesis.core.config import get_settings
+from thesis.core.db import build_engine
 from thesis.core.storage import DomainError
 from thesis.modules.evaluation.schemas import CorpusFreezeConfig, EvalRunConfig
 from thesis.modules.evaluation.service import EvalLayer, EvaluationService
@@ -19,10 +21,12 @@ app = typer.Typer(name="thesis", help="Thesis system management & evaluation CLI
 contracts_app = typer.Typer(help="OpenAPI contract export & drift check.")
 admin_app = typer.Typer(help="Instance administrator commands.")
 eval_app = typer.Typer(help="EXP-001 reproducible evaluation commands.")
+backup_app = typer.Typer(help="OPS-002 sanitized backup & restore commands.")
 
 app.add_typer(contracts_app, name="contracts")
 app.add_typer(admin_app, name="admin")
 app.add_typer(eval_app, name="eval")
+app.add_typer(backup_app, name="backup")
 
 
 def _repo_root() -> Path:
@@ -206,3 +210,79 @@ def eval_rescore(
     typer.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
     if verify and (not res.sha256_verified or not res.summary_matches):
         raise typer.Exit(code=1)
+
+
+@backup_app.command("create")
+def backup_create(
+    output: Path = typer.Option(..., "--output", "-o", help="Output .tar.zst archive path."),
+    timeout: float = typer.Option(30.0, "--timeout", help="Seconds to wait for in-flight tasks."),
+) -> None:
+    """Create a consistent, secret-scrubbed .tar.zst backup archive (OPS-002 / V13)."""
+    settings = get_settings()
+    db_url = settings.database_migration_url or settings.database_url
+    engine = build_engine(db_url)
+    try:
+        res = create_backup(
+            admin_engine=engine,
+            data_dir=settings.data_dir,
+            output_path=output.resolve(),
+            timeout_sec=timeout,
+        )
+        typer.echo(
+            json.dumps(
+                {
+                    "output_path": res.output_path,
+                    "schema_revision": res.schema_revision,
+                    "table_counts": res.table_counts,
+                    "file_count": res.file_count,
+                    "archive_bytes": res.archive_bytes,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    except DomainError as exc:
+        typer.echo(f"Error [{exc.code}]: {exc.message}", err=True)
+        raise typer.Exit(code=1) from None
+    finally:
+        engine.dispose()
+
+
+@app.command("restore")
+def restore_cmd(
+    input_path: Path = typer.Option(..., "--input", "-i", help="Input .tar.zst backup archive."),
+    require_empty: bool = typer.Option(
+        True,
+        "--require-empty/--allow-non-empty",
+        help="Refuse restoring into a non-empty database or data directory.",
+    ),
+) -> None:
+    """Restore a .tar.zst backup into an isolated empty database and data directory (OPS-002)."""
+    settings = get_settings()
+    db_url = settings.database_migration_url or settings.database_url
+    engine = build_engine(db_url)
+    try:
+        res = restore_backup(
+            admin_engine=engine,
+            data_dir=settings.data_dir,
+            input_path=input_path.resolve(),
+            require_empty=require_empty,
+        )
+        typer.echo(
+            json.dumps(
+                {
+                    "schema_revision": res.schema_revision,
+                    "restored_tables": res.restored_tables,
+                    "restored_files": res.restored_files,
+                    "blocked_tasks": res.blocked_tasks,
+                    "new_instance_id": res.new_instance_id,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    except DomainError as exc:
+        typer.echo(f"Error [{exc.code}]: {exc.message}", err=True)
+        raise typer.Exit(code=1) from None
+    finally:
+        engine.dispose()

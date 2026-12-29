@@ -37,9 +37,15 @@ class ErrorResponse(StrictModel):
 
 
 class HealthResponse(StrictModel):
-    status: Literal["ok", "degraded"]
+    status: Literal["ok", "degraded", "maintenance"]
     version: str
     database: Literal["ok", "unavailable", "not_checked"]
+    maintenance_mode: Literal["normal", "read_only"] = "normal"
+    storage_writable: bool = True
+    tasks_queued: int = 0
+    tasks_running: int = 0
+    tasks_failed: int = 0
+    tasks_blocked: int = 0
 
 
 class SetupStatusResponse(StrictModel):

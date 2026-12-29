@@ -107,6 +107,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/anchors/{anchor_id}/translate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Translate Selection */
+        post: operations["translate_selection_api_v1_anchors__anchor_id__translate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotations/{annotation_id}": {
         parameters: {
             query?: never;
@@ -504,6 +521,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{doc_id}/translation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Translation */
+        get: operations["get_translation_api_v1_documents__doc_id__translation_get"];
+        put?: never;
+        /** Start Translation */
+        post: operations["start_translation_api_v1_documents__doc_id__translation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{doc_id}/translation/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Translation */
+        get: operations["export_translation_api_v1_documents__doc_id__translation_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -854,6 +906,23 @@ export interface paths {
         head?: never;
         /** Update Session */
         patch: operations["update_session_api_v1_sessions__session_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/sessions/{session_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Session */
+        get: operations["export_session_api_v1_sessions__session_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/sessions/{session_id}/heartbeat": {
@@ -1720,6 +1789,10 @@ export interface components {
             text_en: string;
             /** Text Zh */
             text_zh?: string | null;
+            /** Translation Flags */
+            translation_flags?: string[];
+            /** Translation Status */
+            translation_status?: ("ok" | "flagged" | "failed") | null;
         };
         /** DocumentDTO */
         DocumentDTO: {
@@ -2072,10 +2145,41 @@ export interface components {
              */
             database: "ok" | "unavailable" | "not_checked";
             /**
+             * Maintenance Mode
+             * @default normal
+             * @enum {string}
+             */
+            maintenance_mode: "normal" | "read_only";
+            /**
              * Status
              * @enum {string}
              */
-            status: "ok" | "degraded";
+            status: "ok" | "degraded" | "maintenance";
+            /**
+             * Storage Writable
+             * @default true
+             */
+            storage_writable: boolean;
+            /**
+             * Tasks Blocked
+             * @default 0
+             */
+            tasks_blocked: number;
+            /**
+             * Tasks Failed
+             * @default 0
+             */
+            tasks_failed: number;
+            /**
+             * Tasks Queued
+             * @default 0
+             */
+            tasks_queued: number;
+            /**
+             * Tasks Running
+             * @default 0
+             */
+            tasks_running: number;
             /** Version */
             version: string;
         };
@@ -2870,6 +2974,27 @@ export interface components {
              */
             retrieval_mode_planned: "hybrid" | "bm25_only" | "vector_only" | "none";
         };
+        /** SelectionTranslationDTO */
+        SelectionTranslationDTO: {
+            /**
+             * Anchor Id
+             * Format: uuid
+             */
+            anchor_id: string;
+            /**
+             * Doc Id
+             * Format: uuid
+             */
+            doc_id: string;
+            /** Flags */
+            flags?: string[];
+            /** Model Used */
+            model_used: string;
+            /** Text En */
+            text_en: string;
+            /** Text Zh */
+            text_zh: string;
+        };
         /** SessionDTO */
         SessionDTO: {
             /**
@@ -3203,6 +3328,118 @@ export interface components {
             status: "ok" | "denied" | "error";
             /** Tool Name */
             tool_name: string;
+        };
+        /** TranslatedBlockDTO */
+        TranslatedBlockDTO: {
+            /**
+             * Block Id
+             * Format: uuid
+             */
+            block_id: string;
+            /** Flags */
+            flags?: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "flagged" | "failed";
+            /** Text Zh */
+            text_zh?: string | null;
+        };
+        /** TranslationArtifactDTO */
+        TranslationArtifactDTO: {
+            /** Artifact Id */
+            artifact_id?: string | null;
+            /** Blocks */
+            blocks?: components["schemas"]["TranslatedBlockDTO"][];
+            /**
+             * Doc Id
+             * Format: uuid
+             */
+            doc_id: string;
+            /**
+             * Done Blocks
+             * @default 0
+             */
+            done_blocks: number;
+            /**
+             * Exists
+             * @default false
+             */
+            exists: boolean;
+            /**
+             * Failed Blocks
+             * @default 0
+             */
+            failed_blocks: number;
+            /**
+             * Flagged Blocks
+             * @default 0
+             */
+            flagged_blocks: number;
+            /** Glossary */
+            glossary?: {
+                [key: string]: string;
+            };
+            /** Model Used */
+            model_used?: string | null;
+            /** Profile Hash */
+            profile_hash?: string | null;
+            /** Revision Id */
+            revision_id?: string | null;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /** Status */
+            status?: ("running" | "ready" | "partial" | "failed" | "stale") | null;
+            /** Style Instructions */
+            style_instructions?: string | null;
+            /**
+             * Total Blocks
+             * @default 0
+             */
+            total_blocks: number;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** TranslationStartRequest */
+        TranslationStartRequest: {
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+            /** Glossary */
+            glossary?: {
+                [key: string]: string;
+            };
+            /** Style Instructions */
+            style_instructions?: string | null;
+        };
+        /** TranslationStartResponse */
+        TranslationStartResponse: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "ready" | "partial" | "failed" | "stale";
+            /**
+             * Task Id
+             * Format: uuid
+             */
+            task_id: string;
         };
         /** TurnCreateRequest */
         TurnCreateRequest: {
@@ -3606,6 +3843,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnchorLocateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    translate_selection_api_v1_anchors__anchor_id__translate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                anchor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionTranslationDTO"];
                 };
             };
             /** @description Validation Error */
@@ -4552,6 +4820,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_translation_api_v1_documents__doc_id__translation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranslationArtifactDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_translation_api_v1_documents__doc_id__translation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TranslationStartRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranslationStartResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_translation_api_v1_documents__doc_id__translation_export_get: {
+        parameters: {
+            query?: {
+                fmt?: "md" | "bilingual" | "html";
+            };
+            header?: never;
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -5564,6 +5931,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_session_api_v1_sessions__session_id__export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

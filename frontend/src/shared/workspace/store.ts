@@ -15,7 +15,7 @@ import {
 } from "@/shared/reader/offsets";
 
 export type WorkspaceTabKind = "paper" | "reader" | "note" | "project";
-export type ReaderViewMode = "pdf" | "structured";
+export type ReaderViewMode = "pdf" | "structured" | "zh" | "bilingual";
 export type LeftDrawerTab = "outline" | "annotations";
 
 export interface PendingAnchorDraft {

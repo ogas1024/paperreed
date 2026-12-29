@@ -26,6 +26,7 @@ export interface StructuredHighlightTarget {
 interface StructuredBlockViewerProps {
   blocks: DocumentBlockDTO[];
   channel?: string | null;
+  mode?: "en" | "zh";
   annotations: AnnotationDTO[];
   highlightTarget?: StructuredHighlightTarget | null;
   onVisiblePageChange?: (pageNo: number) => void;
@@ -35,6 +36,7 @@ interface StructuredBlockViewerProps {
 export function StructuredBlockViewer({
   blocks,
   channel,
+  mode = "en",
   annotations,
   highlightTarget,
   onVisiblePageChange,
@@ -42,6 +44,7 @@ export function StructuredBlockViewer({
 }: StructuredBlockViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
+  const [expandedEnIds, setExpandedEnIds] = useState<Record<string, boolean>>({});
 
   // Map permanent annotations onto blocks by their active-revision projection
   const spansByBlock = useMemo(() => {
@@ -101,12 +104,30 @@ export function StructuredBlockViewer({
     const blk = blocks.find((b) => b.id === blockId);
     if (!blk) return;
 
+    const rect = range.getBoundingClientRect();
+
+    if (mode === "zh") {
+      onSelectDraft({
+        carrier: "structured_zh",
+        pageNo: blk.page_no,
+        bboxList: blk.bbox.length === 4 ? [blk.bbox] : [[0.05, 0.05, 0.95, 0.2]],
+        originRevisionId: blk.revision_id,
+        originBlockId: blk.id,
+        startOffset: null,
+        endOffset: null,
+        textQuote: blk.text_en,
+        zhQuote: quote,
+        x: rect.left + rect.width / 2,
+        y: rect.top,
+      });
+      return;
+    }
+
     const textHost = blockEl.querySelector<HTMLElement>("[data-block-text]") ?? blockEl;
     const startCp = domPointToCodePointOffset(textHost, range.startContainer, range.startOffset, false);
     const endCp = domPointToCodePointOffset(textHost, range.endContainer, range.endOffset, true);
     const s = Math.min(startCp, endCp);
     const e = Math.max(startCp, endCp);
-    const rect = range.getBoundingClientRect();
     const prefix = s > 0 ? sliceByCodePoints(blk.text_en, Math.max(0, s - 32), s) : "";
     const suffix = sliceByCodePoints(blk.text_en, e, e + 32);
 
@@ -219,12 +240,17 @@ export function StructuredBlockViewer({
                 }`}
               >
                 {blk.block_type === "heading" ? (
-                  <h2
-                    data-block-text
-                    className="font-serif text-[17px] font-semibold leading-snug text-foreground"
-                  >
-                    {blk.text_en}
-                  </h2>
+                  <div className="space-y-1">
+                    <h2
+                      data-block-text
+                      className="font-serif text-[17px] font-semibold leading-snug text-foreground"
+                    >
+                      {mode === "zh" && blk.text_zh ? blk.text_zh : blk.text_en}
+                    </h2>
+                    {mode === "zh" && blk.text_zh && (
+                      <p className="text-[12px] text-muted-foreground">{blk.text_en}</p>
+                    )}
+                  </div>
                 ) : blk.block_type === "math" ? (
                   <div className="overflow-x-auto py-1">
                     {blk.latex || blk.text_en ? (
@@ -284,6 +310,59 @@ export function StructuredBlockViewer({
                   >
                     {blk.text_en}
                   </pre>
+                ) : mode === "zh" ? (
+                  <div className="space-y-1.5">
+                    {blk.text_zh && blk.translation_status !== "failed" ? (
+                      <>
+                        <p data-block-text className="text-[14px] leading-[1.75] text-foreground">
+                          {blk.text_zh}
+                        </p>
+                        <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedEnIds((prev) => ({ ...prev, [blk.id]: !prev[blk.id] }))
+                            }
+                            className="text-primary hover:underline"
+                          >
+                            {expandedEnIds[blk.id] ? "收起英文原句" : "查看英文原句"}
+                          </button>
+                          {blk.translation_status === "flagged" && (
+                            <Badge
+                              variant="warning"
+                              className="text-[10px]"
+                              title={(blk.translation_flags ?? []).join(", ")}
+                            >
+                              需复核
+                            </Badge>
+                          )}
+                        </div>
+                        {expandedEnIds[blk.id] && (
+                          <p className="rounded-sm border border-border bg-surface px-3 py-2 text-[12.5px] leading-relaxed text-muted-foreground">
+                            {blk.text_en}
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {blk.translation_status === "failed" && (
+                          <Badge variant="warning" className="text-[10px]">
+                            该段翻译失败 · 显示原文兜底
+                          </Badge>
+                        )}
+                        {blk.asset_url && (
+                          <img
+                            src={blk.asset_url}
+                            alt={`Fallback p.${blk.page_no}`}
+                            className="max-h-48 rounded-sm border border-border"
+                          />
+                        )}
+                        <p data-block-text className="text-[13.5px] leading-[1.7] text-muted-foreground">
+                          {blk.text_en}
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   <p
                     data-block-text

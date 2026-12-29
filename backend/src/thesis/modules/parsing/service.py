@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal, cast
 from uuid import UUID
@@ -158,6 +159,10 @@ class ParsingService:
         )
         self._l1_poll_interval = l1_poll_interval_sec
         self._l1_max_polls = l1_max_polls
+        self._on_revision_published: Callable[[Actor, UUID, UUID], None] | None = None
+
+    def set_on_revision_published(self, callback: Callable[[Actor, UUID, UUID], None]) -> None:
+        self._on_revision_published = callback
 
     def _persist_parsed_blocks(
         self,
@@ -758,6 +763,8 @@ class ParsingService:
                 published = True
 
         self._tasks.complete_task(actor, task_id=task_id, fence=fence)
+        if published and self._on_revision_published is not None:
+            self._on_revision_published(actor, doc_id, revision_id)
         return published
 
     # --- Read & Reparse APIs ---

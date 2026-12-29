@@ -58,6 +58,8 @@ class DocumentBlockDTO(StrictDTO):
     section_path: str | None = None
     text_en: str
     text_zh: str | None = None
+    translation_status: Literal["ok", "flagged", "failed"] | None = None
+    translation_flags: list[str] = Field(default_factory=list)
     source_lang: str
     latex: str | None = None
     table_html: str | None = None

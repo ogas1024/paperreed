@@ -201,6 +201,7 @@ class AnchoringService:
         origin_rev_id = req.origin_revision_id or doc_info.active_revision_id
         origin_block_id = req.origin_block_id
         text_quote = req.text_quote
+        zh_quote = req.zh_quote
         start_offset = req.start_offset
         end_offset = req.end_offset
 
@@ -218,7 +219,14 @@ class AnchoringService:
                     "origin_block_id does not belong to target revision",
                     400,
                 )
-            if start_offset is not None and end_offset is not None:
+            if req.carrier == "structured_zh":
+                # §5.8: Chinese selection always anchors back to original English block & PDF page
+                if not zh_quote and text_quote and text_quote not in blk.text_en:
+                    zh_quote = text_quote
+                text_quote = blk.text_en
+                start_offset = None
+                end_offset = None
+            elif start_offset is not None and end_offset is not None:
                 if end_offset > len(blk.text_en):
                     raise DomainError(
                         "INVALID_OFFSET",
@@ -266,7 +274,7 @@ class AnchoringService:
             text_quote=text_quote,
             prefix=req.prefix,
             suffix=req.suffix,
-            zh_quote=req.zh_quote,
+            zh_quote=zh_quote,
             region_image_rel_path=region_rel_path,
             created_at=now,
         )

@@ -1597,6 +1597,29 @@
               }
             ],
             "title": "Text Zh"
+          },
+          "translation_flags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Translation Flags",
+            "type": "array"
+          },
+          "translation_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "flagged",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Status"
           }
         },
         "required": [
@@ -2537,13 +2560,48 @@
             "title": "Database",
             "type": "string"
           },
+          "maintenance_mode": {
+            "default": "normal",
+            "enum": [
+              "normal",
+              "read_only"
+            ],
+            "title": "Maintenance Mode",
+            "type": "string"
+          },
           "status": {
             "enum": [
               "ok",
-              "degraded"
+              "degraded",
+              "maintenance"
             ],
             "title": "Status",
             "type": "string"
+          },
+          "storage_writable": {
+            "default": true,
+            "title": "Storage Writable",
+            "type": "boolean"
+          },
+          "tasks_blocked": {
+            "default": 0,
+            "title": "Tasks Blocked",
+            "type": "integer"
+          },
+          "tasks_failed": {
+            "default": 0,
+            "title": "Tasks Failed",
+            "type": "integer"
+          },
+          "tasks_queued": {
+            "default": 0,
+            "title": "Tasks Queued",
+            "type": "integer"
+          },
+          "tasks_running": {
+            "default": 0,
+            "title": "Tasks Running",
+            "type": "integer"
           },
           "version": {
             "title": "Version",
@@ -4631,6 +4689,49 @@
         "title": "ScopeSnapshotPayload",
         "type": "object"
       },
+      "SelectionTranslationDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor_id": {
+            "format": "uuid",
+            "title": "Anchor Id",
+            "type": "string"
+          },
+          "doc_id": {
+            "format": "uuid",
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "model_used": {
+            "title": "Model Used",
+            "type": "string"
+          },
+          "text_en": {
+            "title": "Text En",
+            "type": "string"
+          },
+          "text_zh": {
+            "title": "Text Zh",
+            "type": "string"
+          }
+        },
+        "required": [
+          "anchor_id",
+          "doc_id",
+          "text_en",
+          "text_zh",
+          "model_used"
+        ],
+        "title": "SelectionTranslationDTO",
+        "type": "object"
+      },
       "SessionDTO": {
         "additionalProperties": false,
         "properties": {
@@ -5526,6 +5627,265 @@
           "status"
         ],
         "title": "ToolEventDTO",
+        "type": "object"
+      },
+      "TranslatedBlockDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "block_id": {
+            "format": "uuid",
+            "title": "Block Id",
+            "type": "string"
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "flagged",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "text_zh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Zh"
+          }
+        },
+        "required": [
+          "block_id",
+          "status"
+        ],
+        "title": "TranslatedBlockDTO",
+        "type": "object"
+      },
+      "TranslationArtifactDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact Id"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/TranslatedBlockDTO"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "doc_id": {
+            "format": "uuid",
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "done_blocks": {
+            "default": 0,
+            "title": "Done Blocks",
+            "type": "integer"
+          },
+          "exists": {
+            "default": false,
+            "title": "Exists",
+            "type": "boolean"
+          },
+          "failed_blocks": {
+            "default": 0,
+            "title": "Failed Blocks",
+            "type": "integer"
+          },
+          "flagged_blocks": {
+            "default": 0,
+            "title": "Flagged Blocks",
+            "type": "integer"
+          },
+          "glossary": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Glossary",
+            "type": "object"
+          },
+          "model_used": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Used"
+          },
+          "profile_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Hash"
+          },
+          "revision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Id"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "running",
+                  "ready",
+                  "partial",
+                  "failed",
+                  "stale"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "style_instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Instructions"
+          },
+          "total_blocks": {
+            "default": 0,
+            "title": "Total Blocks",
+            "type": "integer"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "doc_id"
+        ],
+        "title": "TranslationArtifactDTO",
+        "type": "object"
+      },
+      "TranslationStartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          },
+          "glossary": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Glossary",
+            "type": "object"
+          },
+          "style_instructions": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Instructions"
+          }
+        },
+        "title": "TranslationStartRequest",
+        "type": "object"
+      },
+      "TranslationStartResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "format": "uuid",
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "ready",
+              "partial",
+              "failed",
+              "stale"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "format": "uuid",
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "artifact_id",
+          "revision_id",
+          "status"
+        ],
+        "title": "TranslationStartResponse",
         "type": "object"
       },
       "TurnCreateRequest": {
@@ -6487,6 +6847,49 @@
         "summary": "Locate Anchor",
         "tags": [
           "anchoring"
+        ]
+      }
+    },
+    "/api/v1/anchors/{anchor_id}/translate": {
+      "post": {
+        "operationId": "translate_selection_api_v1_anchors__anchor_id__translate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "anchor_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Anchor Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectionTranslationDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Translate Selection",
+        "tags": [
+          "translation"
         ]
       }
     },
@@ -8047,6 +8450,163 @@
         ]
       }
     },
+    "/api/v1/documents/{doc_id}/translation": {
+      "get": {
+        "operationId": "get_translation_api_v1_documents__doc_id__translation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "doc_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Doc Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationArtifactDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Translation",
+        "tags": [
+          "translation"
+        ]
+      },
+      "post": {
+        "operationId": "start_translation_api_v1_documents__doc_id__translation_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "doc_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Doc Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TranslationStartRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationStartResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Translation",
+        "tags": [
+          "translation"
+        ]
+      }
+    },
+    "/api/v1/documents/{doc_id}/translation/export": {
+      "get": {
+        "operationId": "export_translation_api_v1_documents__doc_id__translation_export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "doc_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Doc Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fmt",
+            "required": false,
+            "schema": {
+              "default": "md",
+              "enum": [
+                "md",
+                "bilingual",
+                "html"
+              ],
+              "title": "Fmt",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Translation",
+        "tags": [
+          "translation"
+        ]
+      }
+    },
     "/api/v1/events": {
       "get": {
         "operationId": "user_events_sse_api_v1_events_get",
@@ -9540,6 +10100,47 @@
           }
         },
         "summary": "Update Session",
+        "tags": [
+          "chat"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}/export": {
+      "get": {
+        "operationId": "export_session_api_v1_sessions__session_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Session",
         "tags": [
           "chat"
         ]

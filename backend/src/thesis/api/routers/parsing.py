@@ -48,4 +48,5 @@ def get_blocks(
     actor: Actor = Depends(require_actor),
     container: ServiceContainer = Depends(get_container),
 ) -> BlockListResponse:
-    return container.parsing.get_blocks(actor, doc_id, revision_id=revision)
+    resp = container.parsing.get_blocks(actor, doc_id, revision_id=revision)
+    return container.translation.overlay_blocks(actor, doc_id, resp)

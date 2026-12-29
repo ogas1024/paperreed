@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Response
@@ -104,6 +105,24 @@ def delete_session(
 ) -> Response:
     container.chat.delete_session(actor, session_id)
     return Response(status_code=204)
+
+
+@router.get("/sessions/{session_id}/export", tags=["chat"])
+def export_session(
+    session_id: UUID,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> Response:
+    filename, md = container.chat.export_markdown(actor, session_id)
+    encoded = quote(filename)
+    return Response(
+        content=md.encode("utf-8"),
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{encoded}",
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @router.post(

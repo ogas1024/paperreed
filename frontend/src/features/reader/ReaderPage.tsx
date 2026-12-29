@@ -5,7 +5,9 @@ import {
   ArrowLeft,
   BookMarked,
   BoxSelect,
+  Download,
   FileText,
+  Languages,
   Maximize2,
   MessageSquare,
   Minimize2,
@@ -73,6 +75,7 @@ export function ReaderPage() {
   const [pendingExcerpt, setPendingExcerpt] = useState<{ text: string; nonce: number } | null>(
     null,
   );
+  const [selectionTranslation, setSelectionTranslation] = useState<string | null>(null);
 
   const docQuery = useQuery({
     queryKey: ["document", docId],
@@ -113,6 +116,54 @@ export function ReaderPage() {
     },
   });
 
+  const translationQuery = useQuery({
+    queryKey: ["document", docId, "translation"],
+    enabled: Boolean(docId),
+    refetchInterval: (q) => (q.state.data?.status === "running" ? 3000 : false),
+    queryFn: async () => {
+      if (!docId) return null;
+      const { data, error } = await apiClient.GET("/api/v1/documents/{doc_id}/translation", {
+        params: { path: { doc_id: docId } },
+      });
+      if (error || !data) return null;
+      return data;
+    },
+  });
+
+  const startTranslationMutation = useMutation({
+    mutationFn: async () => {
+      if (!docId) throw new Error("Missing docId");
+      const { data, error } = await apiClient.POST("/api/v1/documents/{doc_id}/translation", {
+        params: { path: { doc_id: docId } },
+        body: { force: false },
+      });
+      if (error || !data) throw new Error("发起全文翻译失败（请确认已配置快档/强档模型）");
+      return data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["document", docId, "translation"] });
+      void queryClient.invalidateQueries({ queryKey: ["document", docId, "blocks"] });
+    },
+  });
+
+  const translateSelectionMutation = useMutation({
+    mutationFn: async (draft: SelectionDraft) => {
+      const anchor = await createTempAnchorMutation.mutateAsync(draft);
+      const { data, error } = await apiClient.POST("/api/v1/anchors/{anchor_id}/translate", {
+        params: { path: { anchor_id: anchor.id } },
+      });
+      if (error || !data) throw new Error("选区翻译失败（模型可能未配置）");
+      return data.text_zh;
+    },
+    onSuccess: (zh) => setSelectionTranslation(zh),
+  });
+
+  useEffect(() => {
+    if (translationQuery.data?.status === "ready" || translationQuery.data?.status === "partial") {
+      void queryClient.invalidateQueries({ queryKey: ["document", docId, "blocks"] });
+    }
+  }, [docId, queryClient, translationQuery.data?.status]);
+
   useEffect(() => {
     if (docId && docQuery.data) {
       openTab({
@@ -138,6 +189,7 @@ export function ReaderPage() {
           start_offset: draft.startOffset ?? null,
           end_offset: draft.endOffset ?? null,
           text_quote: draft.textQuote,
+          zh_quote: draft.zhQuote ?? null,
           prefix: draft.prefix ?? "",
           suffix: draft.suffix ?? "",
           capture_region_image: draft.carrier === "pdf_region",
@@ -379,7 +431,84 @@ export function ReaderPage() {
             >
               结构化块
             </button>
+            <button
+              type="button"
+              onClick={() => patchUi(tabId, { viewMode: "zh" })}
+              className={
+                ui.viewMode === "zh"
+                  ? "rounded-sm bg-card px-2 py-0.5 font-medium text-foreground shadow-xs"
+                  : "rounded-sm px-2 py-0.5 text-muted-foreground hover:text-foreground"
+              }
+            >
+              中文译文
+            </button>
+            <button
+              type="button"
+              onClick={() => patchUi(tabId, { viewMode: "bilingual" })}
+              className={
+                ui.viewMode === "bilingual"
+                  ? "rounded-sm bg-card px-2 py-0.5 font-medium text-foreground shadow-xs"
+                  : "rounded-sm px-2 py-0.5 text-muted-foreground hover:text-foreground"
+              }
+            >
+              双语对照
+            </button>
           </div>
+
+          {(ui.viewMode === "zh" || ui.viewMode === "bilingual") && (
+            <div className="flex items-center gap-1">
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-7 px-2 text-[11.5px]"
+                disabled={
+                  !auth?.ai_ready ||
+                  startTranslationMutation.isPending ||
+                  translationQuery.data?.status === "running"
+                }
+                title={auth?.ai_ready ? "后台触发或续跑全文翻译" : "请先配置模型"}
+                onClick={() => startTranslationMutation.mutate()}
+              >
+                <Languages className="size-3.5 text-primary" />
+                {translationQuery.data?.status === "running"
+                  ? "翻译中..."
+                  : translationQuery.data?.status === "partial" ||
+                      translationQuery.data?.status === "stale"
+                    ? "续跑翻译"
+                    : translationQuery.data?.exists
+                      ? "重译"
+                      : "全文翻译"}
+              </Button>
+              {translationQuery.data?.exists && (
+                <>
+                  <a
+                    href={`/api/v1/documents/${doc.id}/translation/export?fmt=md`}
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-[11px] text-foreground hover:bg-muted"
+                    title="导出中文 Markdown"
+                  >
+                    <Download className="size-3" />
+                    MD
+                  </a>
+                  <a
+                    href={`/api/v1/documents/${doc.id}/translation/export?fmt=bilingual`}
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-[11px] text-foreground hover:bg-muted"
+                    title="导出双语对照 Markdown"
+                  >
+                    双语
+                  </a>
+                  <a
+                    href={`/api/v1/documents/${doc.id}/translation/export?fmt=html`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-[11px] text-foreground hover:bg-muted"
+                    title="离线 HTML（浏览器打印可生成中文重排 PDF）"
+                  >
+                    HTML/PDF
+                  </a>
+                </>
+              )}
+            </div>
+          )}
 
           {ui.viewMode === "pdf" && (
             <>
@@ -486,7 +615,10 @@ export function ReaderPage() {
                     highlightTarget={pdfHighlight}
                     annotations={annotations}
                     regionSelectMode={regionSelectMode}
-                    onRegionSelected={(draft) => setSelection(draft)}
+                    onRegionSelected={(draft) => {
+                      setSelectionTranslation(null);
+                      setSelection(draft);
+                    }}
                     onPageCountReady={handlePageCount}
                     onVisiblePageChange={handleVisibleChange}
                   />
@@ -495,14 +627,58 @@ export function ReaderPage() {
                     PDF 原件尚未下载完成（状态：{doc.file_status}）。可返回详情页补传 PDF。
                   </div>
                 )
+              ) : ui.viewMode === "bilingual" ? (
+                <div className="grid h-full grid-cols-2 divide-x divide-border">
+                  <div className="min-w-0">
+                    <StructuredBlockViewer
+                      blocks={blocks}
+                      channel={blocksQuery.data?.channel}
+                      mode="zh"
+                      annotations={annotations}
+                      highlightTarget={structuredHighlight}
+                      onVisiblePageChange={(pg) => {
+                        handleVisibleChange(pg);
+                        setJumpPage(pg);
+                      }}
+                      onSelectDraft={(draft) => {
+                        setSelectionTranslation(null);
+                        setSelection(draft);
+                      }}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    {doc.pdf_url ? (
+                      <PdfCanvasViewer
+                        pdfUrl={doc.pdf_url}
+                        scale={Math.min(ui.scale, 1.05)}
+                        currentPage={jumpPage}
+                        highlightTarget={pdfHighlight}
+                        annotations={annotations}
+                        regionSelectMode={false}
+                        onRegionSelected={(draft) => {
+                          setSelectionTranslation(null);
+                          setSelection(draft);
+                        }}
+                        onPageCountReady={handlePageCount}
+                        onVisiblePageChange={handleVisibleChange}
+                      />
+                    ) : (
+                      <div className="p-6 text-[13px] text-muted-foreground">PDF 原件未就绪</div>
+                    )}
+                  </div>
+                </div>
               ) : (
                 <StructuredBlockViewer
                   blocks={blocks}
                   channel={blocksQuery.data?.channel}
+                  mode={ui.viewMode === "zh" ? "zh" : "en"}
                   annotations={annotations}
                   highlightTarget={structuredHighlight}
                   onVisiblePageChange={handleVisibleChange}
-                  onSelectDraft={(draft) => setSelection(draft)}
+                  onSelectDraft={(draft) => {
+                    setSelectionTranslation(null);
+                    setSelection(draft);
+                  }}
                 />
               )}
 
@@ -560,10 +736,16 @@ export function ReaderPage() {
           <SelectionToolbar
             selection={selection}
             busy={createTempAnchorMutation.isPending || createAnnotationMutation.isPending}
+            translatedText={selectionTranslation}
+            translating={translateSelectionMutation.isPending}
             onCopy={() => {
-              void navigator.clipboard?.writeText(selection.textQuote);
+              void navigator.clipboard?.writeText(selection.zhQuote || selection.textQuote);
               setSelection(null);
+              setSelectionTranslation(null);
             }}
+            onTranslate={
+              auth?.ai_ready ? () => translateSelectionMutation.mutate(selection) : undefined
+            }
             onHighlight={() =>
               createAnnotationMutation.mutate({
                 draft: selection,

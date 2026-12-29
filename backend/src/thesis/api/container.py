@@ -6,6 +6,7 @@ import httpx
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from thesis.core.backup import is_maintenance_read_only
 from thesis.core.config import Settings
 from thesis.core.db import build_engine, build_session_factory
 from thesis.core.model_gateway import HttpModelGateway, ModelGatewayProtocol
@@ -25,6 +26,7 @@ from thesis.modules.parsing.service import ParsingService
 from thesis.modules.projects.service import ProjectService
 from thesis.modules.retrieval.service import RetrievalService
 from thesis.modules.tasks.service import TaskService
+from thesis.modules.translation.service import TranslationService
 
 
 @dataclass(slots=True)
@@ -48,6 +50,7 @@ class ServiceContainer:
     chat: ChatService
     summary: SummaryService
     notes: NoteService
+    translation: TranslationService
     evaluation: EvaluationService
 
     def check_database(self) -> bool:
@@ -57,6 +60,27 @@ class ServiceContainer:
             return True
         except Exception:
             return False
+
+    def is_maintenance_read_only(self) -> bool:
+        return is_maintenance_read_only(self.engine)
+
+    def check_storage_writable(self) -> bool:
+        try:
+            self.settings.data_dir.mkdir(parents=True, exist_ok=True)
+            probe = self.settings.data_dir / ".health_probe"
+            probe.write_bytes(b"ok")
+            probe.unlink(missing_ok=True)
+            return True
+        except Exception:
+            return False
+
+    def get_ops_task_counts(self) -> dict[str, int]:
+        try:
+            with self.engine.connect() as conn:
+                rows = conn.execute(text("SELECT status, cnt FROM ops_task_stats()")).fetchall()
+            return {str(r[0]): int(r[1]) for r in rows}
+        except Exception:
+            return {}
 
     def dispose(self) -> None:
         self.engine.dispose()
@@ -171,6 +195,17 @@ def build_container(
         identity_service=identity,
         library_service=library,
     )
+    translation = TranslationService(
+        session_factory=session_factory,
+        storage=storage,
+        identity_service=identity,
+        library_service=library,
+        parsing_service=parsing,
+        anchoring_service=anchoring,
+        task_service=tasks,
+        model_gateway=gateway,
+    )
+    parsing.set_on_revision_published(translation.on_revision_published)
     agent = AgentService(
         identity_service=identity,
         retrieval_service=retrieval,
@@ -229,5 +264,6 @@ def build_container(
         chat=chat,
         summary=summary,
         notes=notes,
+        translation=translation,
         evaluation=evaluation,
     )

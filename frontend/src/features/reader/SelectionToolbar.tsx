@@ -3,6 +3,7 @@ import {
   Copy,
   FilePlus2,
   Highlighter,
+  Languages,
   MessageCircle,
   MessageSquarePlus,
   StickyNote,
@@ -19,6 +20,7 @@ export interface SelectionDraft {
   startOffset?: number | null;
   endOffset?: number | null;
   textQuote: string;
+  zhQuote?: string;
   prefix?: string;
   suffix?: string;
   x: number;
@@ -28,7 +30,10 @@ export interface SelectionDraft {
 interface SelectionToolbarProps {
   selection: SelectionDraft;
   busy?: boolean;
+  translatedText?: string | null;
+  translating?: boolean;
   onCopy: () => void;
+  onTranslate?: () => void;
   onHighlight: () => void;
   onAddAnnotation: (commentMd: string, color: "amber" | "blue" | "green" | "rose" | "purple") => void;
   onQuickChat?: () => void;
@@ -40,7 +45,10 @@ interface SelectionToolbarProps {
 export function SelectionToolbar({
   selection,
   busy = false,
+  translatedText = null,
+  translating = false,
   onCopy,
+  onTranslate,
   onHighlight,
   onAddAnnotation,
   onQuickChat,
@@ -72,6 +80,18 @@ export function SelectionToolbar({
           >
             <Copy className="size-3.5" />
             复制
+          </Button>
+        )}
+        {onTranslate && selection.textQuote && selection.carrier !== "structured_zh" && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-[12px]"
+            disabled={busy || translating}
+            onClick={onTranslate}
+          >
+            <Languages className="size-3.5 text-primary" />
+            {translating ? "翻译中..." : "选区翻译"}
           </Button>
         )}
         <Button
@@ -137,6 +157,16 @@ export function SelectionToolbar({
           <X className="size-3.5" />
         </button>
       </div>
+
+      {translatedText && (
+        <div
+          data-testid="selection-translation-result"
+          className="mt-2 max-w-[420px] rounded-md border border-border bg-surface p-2 text-[12.5px] leading-relaxed text-foreground"
+        >
+          <div className="mb-1 text-[11px] font-medium text-muted-foreground">选区译文</div>
+          <p>{translatedText}</p>
+        </div>
+      )}
 
       {commentOpen && (
         <div className="mt-2 w-[360px] space-y-2 border-t border-border pt-2">

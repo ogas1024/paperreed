@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import httpx
 from fastapi import FastAPI, Request
@@ -21,6 +21,7 @@ from thesis.api.routers.notes import router as notes_router
 from thesis.api.routers.parsing import router as parsing_router
 from thesis.api.routers.projects import router as projects_router
 from thesis.api.routers.tasks import router as tasks_router
+from thesis.api.routers.translation import router as translation_router
 from thesis.api.schemas import ErrorResponse, HealthResponse, TurnEvent
 from thesis.core.config import Settings, get_settings
 from thesis.core.logging import configure_logging
@@ -100,13 +101,44 @@ def create_app(
         )
         return JSONResponse(status_code=exc.status_code, content=body.model_dump())
 
+    @app.middleware("http")
+    async def maintenance_guard(request: Request, call_next: Callable[[Request], Any]) -> Any:
+        if (
+            request.method in ("POST", "PUT", "PATCH", "DELETE")
+            and request.url.path.startswith("/api/v1/")
+            and container.is_maintenance_read_only()
+        ):
+            err = ErrorResponse(
+                code="MAINTENANCE",
+                message="系统正处于只读维护模式（备份进行中），请稍后重试。",
+                retryable=True,
+                request_id=str(new_id()),
+            )
+            return JSONResponse(status_code=503, content=err.model_dump())
+        return await call_next(request)
+
     @app.get("/api/v1/health", response_model=HealthResponse, tags=["ops"])
     def health() -> HealthResponse:
         db_ok = container.check_database()
+        storage_ok = container.check_storage_writable()
+        maint = container.is_maintenance_read_only() if db_ok else False
+        counts = container.get_ops_task_counts() if db_ok else {}
+        if not db_ok or not storage_ok:
+            status: Literal["ok", "degraded", "maintenance"] = "degraded"
+        elif maint:
+            status = "maintenance"
+        else:
+            status = "ok"
         return HealthResponse(
-            status="ok" if db_ok else "degraded",
+            status=status,
             version=APP_VERSION,
             database="ok" if db_ok else "unavailable",
+            maintenance_mode="read_only" if maint else "normal",
+            storage_writable=storage_ok,
+            tasks_queued=counts.get("queued", 0),
+            tasks_running=counts.get("running", 0),
+            tasks_failed=counts.get("failed", 0),
+            tasks_blocked=counts.get("blocked", 0),
         )
 
     app.include_router(identity_router)
@@ -118,6 +150,7 @@ def create_app(
     app.include_router(projects_router)
     app.include_router(chat_router)
     app.include_router(tasks_router)
+    app.include_router(translation_router)
 
     _attach_turn_event_schema(app)
 

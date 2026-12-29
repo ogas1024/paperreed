@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Download,
   FilePlus2,
   Plus,
   Search,
@@ -501,16 +502,25 @@ export function ChatWorkspace({
             <Search className="size-3.5" />
           </Button>
           {sessionId && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 px-1.5 text-muted-foreground hover:text-destructive"
-              title="删除当前会话"
-              onClick={() => deleteSessionMutation.mutate(sessionId)}
-            >
-              <Trash2 className="size-3.5" />
-            </Button>
+            <>
+              <a
+                href={`/api/v1/sessions/${sessionId}/export`}
+                className="inline-flex h-7 items-center rounded-md px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                title="导出会话 Markdown（含文献题名与页码出处）"
+              >
+                <Download className="size-3.5" />
+              </a>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-1.5 text-muted-foreground hover:text-destructive"
+                title="删除当前会话"
+                onClick={() => deleteSessionMutation.mutate(sessionId)}
+              >
+                <Trash2 className="size-3.5" />
+              </Button>
+            </>
           )}
         </div>
 

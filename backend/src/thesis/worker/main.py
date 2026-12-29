@@ -29,6 +29,7 @@ IO_KINDS: list[TaskKind] = [
     "embed_chunks",
     "generate_summary",
     "generate_brief",
+    "translate_full",
 ]
 LEASE_RENEW_INTERVAL_SEC = 20.0
 RECOVER_INTERVAL_SEC = 60.0
@@ -240,6 +241,23 @@ class WorkerRunner:
             )
             return
 
+        if kind == "translate_full":
+            raw_art = target.get("artifact_id")
+            raw_rev = target.get("revision_id")
+            if doc_id is None or not isinstance(raw_art, str) or not isinstance(raw_rev, str):
+                raise DomainError(
+                    "INVALID_TASK", "translate_full missing doc_id, artifact_id, or revision_id"
+                )
+            await self._container.translation.execute_translate_full(
+                actor,
+                doc_id=doc_id,
+                artifact_id=UUID(raw_art),
+                revision_id=UUID(raw_rev),
+                task_id=ref.task_id,
+                fence=ref.fence,
+            )
+            return
+
         raise DomainError(
             "UNSUPPORTED_TASK_KIND",
             f"Task kind {kind!r} is not handled by Slice 1 worker",
@@ -247,6 +265,8 @@ class WorkerRunner:
         )
 
     async def run_once(self, *, kinds: list[TaskKind] | None = None, limit: int = 4) -> int:
+        if self._container.is_maintenance_read_only():
+            return 0
         target_kinds = kinds or [*CPU_KINDS, *IO_KINDS]
         claimed = self._container.tasks.claim_batch(
             worker_id=self._worker_id,

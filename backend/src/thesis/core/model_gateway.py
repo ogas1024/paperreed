@@ -51,6 +51,8 @@ class ModelPromptRequest:
         "summary",
         "brief",
         "title",
+        "translation",
+        "selection_translation",
     ]
     messages: tuple[ModelPromptMessage, ...]
     temperature: float = 0.0
