@@ -63,6 +63,7 @@ exclude = ["migrations", ".venv"]
 reportMissingTypeStubs = "none"
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
@@ -103,4 +104,60 @@ forbidden_modules = [
     "thesis.api",
     "thesis.worker",
     "thesis.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "Cross-module imports must not access identity internals"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "thesis.modules.library",
+    "thesis.modules.parsing",
+    "thesis.modules.tasks",
+]
+forbidden_modules = [
+    "thesis.modules.identity.repo",
+    "thesis.modules.identity.models",
+]
+
+[[tool.importlinter.contracts]]
+name = "Cross-module imports must not access library internals"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "thesis.modules.identity",
+    "thesis.modules.parsing",
+    "thesis.modules.tasks",
+]
+forbidden_modules = [
+    "thesis.modules.library.repo",
+    "thesis.modules.library.models",
+]
+
+[[tool.importlinter.contracts]]
+name = "Cross-module imports must not access parsing internals"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "thesis.modules.identity",
+    "thesis.modules.library",
+    "thesis.modules.tasks",
+]
+forbidden_modules = [
+    "thesis.modules.parsing.repo",
+    "thesis.modules.parsing.models",
+]
+
+[[tool.importlinter.contracts]]
+name = "Cross-module imports must not access tasks internals"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "thesis.modules.identity",
+    "thesis.modules.library",
+    "thesis.modules.parsing",
+]
+forbidden_modules = [
+    "thesis.modules.tasks.repo",
+    "thesis.modules.tasks.models",
 ]

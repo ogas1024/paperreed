@@ -1,33 +1,67 @@
-import { useQuery } from "@tanstack/react-query";
-import { apiClient } from "@/shared/api/client";
+import { Navigate, Route, Routes } from "react-router";
+import { AppShell } from "@/app/AppShell";
+import { AdminPage } from "@/features/admin/AdminPage";
+import { LoginPage } from "@/features/auth/LoginPage";
+import { SetupPage } from "@/features/auth/SetupPage";
+import { useAuthMe, useSetupStatus } from "@/features/auth/useAuth";
+import { DetailsPage } from "@/features/details/DetailsPage";
+import { LibraryPage } from "@/features/library/LibraryPage";
+import { ReaderPage } from "@/features/reader/ReaderPage";
+import { SettingsPage } from "@/features/settings/SettingsPage";
 
 export function App() {
-  const healthQuery = useQuery({
-    queryKey: ["health"],
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET("/api/v1/health");
-      if (error || !data) {
-        throw new Error("Health check failed");
-      }
-      return data;
-    },
-  });
+  const setupQuery = useSetupStatus();
+  const initialized = setupQuery.data?.initialized ?? true;
+  const authQuery = useAuthMe(setupQuery.isSuccess && initialized);
+
+  if (setupQuery.isPending) {
+    return (
+      <main className="flex min-h-screen items-center justify-center text-[13px] text-muted-foreground">
+        正在连接服务...
+      </main>
+    );
+  }
+
+  if (setupQuery.isSuccess && !setupQuery.data.initialized) {
+    return (
+      <Routes>
+        <Route path="/setup" element={<SetupPage />} />
+        <Route path="*" element={<Navigate to="/setup" replace />} />
+      </Routes>
+    );
+  }
+
+  if (authQuery.isPending) {
+    return (
+      <main className="flex min-h-screen items-center justify-center text-[13px] text-muted-foreground">
+        正在验证会话...
+      </main>
+    );
+  }
+
+  const auth = authQuery.data;
+  if (!auth) {
+    return (
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
+  }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-4 px-6">
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-        学术文献阅读辅助系统 · 工程脚手架就绪
-      </h1>
-      <p className="text-sm text-slate-600">
-        Slice 1 底座已装配完成。后端健康状态：{" "}
-        <span className="font-mono font-medium text-emerald-700">
-          {healthQuery.isPending
-            ? "checking..."
-            : healthQuery.isError
-              ? "offline"
-              : `${healthQuery.data.status} (v${healthQuery.data.version})`}
-        </span>
-      </p>
-    </main>
+    <AppShell auth={auth}>
+      <Routes>
+        <Route path="/library" element={<LibraryPage />} />
+        <Route path="/papers/:docId" element={<DetailsPage />} />
+        <Route path="/reader/:docId" element={<ReaderPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route
+          path="/admin"
+          element={auth.user.role === "admin" ? <AdminPage /> : <Navigate to="/library" replace />}
+        />
+        <Route path="*" element={<Navigate to="/library" replace />} />
+      </Routes>
+    </AppShell>
   );
 }

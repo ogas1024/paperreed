@@ -6,6 +6,9 @@ from pathlib import Path
 import typer
 
 from thesis.api.app import create_app
+from thesis.api.container import build_container
+from thesis.core.config import get_settings
+from thesis.core.storage import DomainError
 
 app = typer.Typer(name="thesis", help="Thesis system management & evaluation CLI.")
 contracts_app = typer.Typer(help="OpenAPI contract export & drift check.")
@@ -49,10 +52,27 @@ def contracts_export(
 
 
 @admin_app.command("bootstrap")
-def admin_bootstrap() -> None:
-    """Initialize the first administrator account (implemented in Slice 1)."""
-    typer.echo("Admin bootstrap will be wired in Slice 1.", err=True)
-    raise typer.Exit(code=2)
+def admin_bootstrap(
+    username: str = typer.Option(..., "--username", prompt=True, help="Initial admin username."),
+    password: str = typer.Option(
+        ...,
+        "--password",
+        prompt=True,
+        hide_input=True,
+        confirmation_prompt=True,
+        help="Initial admin password (min 8 chars).",
+    ),
+) -> None:
+    """Initialize the first administrator account on an empty instance."""
+    container = build_container(get_settings())
+    try:
+        user = container.identity.init_admin(username=username, password=password)
+        typer.echo(f"Created initial admin account: {user.username} ({user.id})")
+    except DomainError as exc:
+        typer.echo(f"Error [{exc.code}]: {exc.message}", err=True)
+        raise typer.Exit(code=1) from None
+    finally:
+        container.dispose()
 
 
 @eval_app.command("smoke")

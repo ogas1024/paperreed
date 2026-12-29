@@ -4,6 +4,281 @@
  */
 
 export interface paths {
+    "/api/v1/admin/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Diagnostics */
+        get: operations["admin_diagnostics_api_v1_admin_diagnostics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin List Users */
+        get: operations["admin_list_users_api_v1_admin_users_get"];
+        put?: never;
+        /** Admin Create User */
+        post: operations["admin_create_user_api_v1_admin_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Admin Update User */
+        patch: operations["admin_update_user_api_v1_admin_users__user_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Login */
+        post: operations["login_api_v1_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Logout */
+        post: operations["logout_api_v1_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Auth Me */
+        get: operations["auth_me_api_v1_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Documents */
+        get: operations["list_documents_api_v1_documents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{doc_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document */
+        get: operations["get_document_api_v1_documents__doc_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Document */
+        patch: operations["update_document_api_v1_documents__doc_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/documents/{doc_id}/assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document Asset */
+        get: operations["get_document_asset_api_v1_documents__doc_id__assets__asset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{doc_id}/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Blocks */
+        get: operations["get_blocks_api_v1_documents__doc_id__blocks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{doc_id}/pages/{page_no}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document Page Image */
+        get: operations["get_document_page_image_api_v1_documents__doc_id__pages__page_no__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{doc_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream Document Pdf */
+        get: operations["stream_document_pdf_api_v1_documents__doc_id__pdf_get"];
+        put?: never;
+        /** Attach Document Pdf */
+        post: operations["attach_document_pdf_api_v1_documents__doc_id__pdf_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{doc_id}/reparse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request Reparse */
+        post: operations["request_reparse_api_v1_documents__doc_id__reparse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{doc_id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Revisions */
+        get: operations["list_revisions_api_v1_documents__doc_id__revisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{doc_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document Status */
+        get: operations["get_document_status_api_v1_documents__doc_id__status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** User Events Sse */
+        get: operations["user_events_sse_api_v1_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -15,6 +290,109 @@ export interface paths {
         get: operations["health_api_v1_health_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/arxiv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Collect Arxiv */
+        post: operations["collect_arxiv_api_v1_imports_arxiv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Pdfs */
+        post: operations["upload_pdfs_api_v1_imports_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Model Configs */
+        get: operations["list_model_configs_api_v1_settings_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/models/{slot}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Model Config */
+        get: operations["get_model_config_api_v1_settings_models__slot__get"];
+        /** Upsert Model Config */
+        put: operations["upsert_model_config_api_v1_settings_models__slot__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/models/{slot}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Model Config */
+        post: operations["test_model_config_api_v1_settings_models__slot__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup/init-admin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Init Admin */
+        post: operations["init_admin_api_v1_setup_init_admin_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -38,10 +416,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tasks */
+        get: operations["list_tasks_api_v1_tasks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Task */
+        post: operations["cancel_task_api_v1_tasks__task_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Task */
+        post: operations["retry_task_api_v1_tasks__task_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdminDiagnosticsResponse */
+        AdminDiagnosticsResponse: {
+            /** Active Users */
+            active_users: number;
+            /** Allow Instance Model Templates */
+            allow_instance_model_templates: boolean;
+            /** Task Stats */
+            task_stats: components["schemas"]["TaskStatDTO"][];
+            /** Total Users */
+            total_users: number;
+        };
+        /** ArxivCollectRequest */
+        ArxivCollectRequest: {
+            /** Refs */
+            refs: string[];
+        };
+        /** AuthMeResponse */
+        AuthMeResponse: {
+            /** Ai Ready */
+            ai_ready: boolean;
+            /** Csrf Token */
+            csrf_token: string;
+            /** Embedding Ready */
+            embedding_ready: boolean;
+            user: components["schemas"]["UserDTO"];
+        };
+        /** BlockListResponse */
+        BlockListResponse: {
+            /** Channel */
+            channel?: ("l0_pymupdf" | "l1_mineru_vlm" | "l1_paddle_vl") | null;
+            /** Items */
+            items: components["schemas"]["DocumentBlockDTO"][];
+            /** Revision Id */
+            revision_id?: string | null;
+        };
+        /** Body_attach_document_pdf_api_v1_documents__doc_id__pdf_post */
+        Body_attach_document_pdf_api_v1_documents__doc_id__pdf_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** Body_upload_pdfs_api_v1_imports_upload_post */
+        Body_upload_pdfs_api_v1_imports_upload_post: {
+            /** Files */
+            files: string[];
+        };
         /** CitationsVerifiedEvent */
         CitationsVerifiedEvent: {
             payload: components["schemas"]["CitationsVerifiedPayload"];
@@ -64,6 +541,224 @@ export interface components {
             invalid_refs: number[];
             /** Valid Refs */
             valid_refs: number[];
+        };
+        /** CreateUserRequest */
+        CreateUserRequest: {
+            /** Password */
+            password: string;
+            /**
+             * Role
+             * @default user
+             * @enum {string}
+             */
+            role: "admin" | "user";
+            /** Username */
+            username: string;
+        };
+        /** DocumentBlockDTO */
+        DocumentBlockDTO: {
+            /** Asset Url */
+            asset_url?: string | null;
+            /** Bbox */
+            bbox: number[];
+            /**
+             * Block Type
+             * @enum {string}
+             */
+            block_type: "heading" | "paragraph" | "list" | "math" | "figure" | "table" | "caption" | "code" | "reference" | "fallback";
+            /**
+             * Doc Id
+             * Format: uuid
+             */
+            doc_id: string;
+            /** Heading Level */
+            heading_level?: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Latex */
+            latex?: string | null;
+            /** Order Index */
+            order_index: number;
+            /** Page No */
+            page_no: number;
+            /**
+             * Quality
+             * @enum {string}
+             */
+            quality: "ok" | "low" | "fallback";
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /** Section Path */
+            section_path?: string | null;
+            /**
+             * Source Channel
+             * @enum {string}
+             */
+            source_channel: "l0_pymupdf" | "l1_mineru_vlm" | "l1_paddle_vl";
+            /** Source Lang */
+            source_lang: string;
+            /** Table Html */
+            table_html?: string | null;
+            /** Text En */
+            text_en: string;
+            /** Text Zh */
+            text_zh?: string | null;
+        };
+        /** DocumentDTO */
+        DocumentDTO: {
+            /** Abstract */
+            abstract?: string | null;
+            /** Active Revision Id */
+            active_revision_id?: string | null;
+            /** Ai Brief Zh */
+            ai_brief_zh?: string | null;
+            /** Arxiv Id */
+            arxiv_id?: string | null;
+            /** Authors */
+            authors?: string[];
+            /** Bm25 Status */
+            bm25_status: string;
+            /** Ccf Rank */
+            ccf_rank?: string | null;
+            /** Citation Key */
+            citation_key: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Doc Type
+             * @enum {string}
+             */
+            doc_type: "paper" | "preprint" | "survey" | "thesis" | "book_chapter" | "other";
+            /** Doi */
+            doi?: string | null;
+            /** File Size Bytes */
+            file_size_bytes?: number | null;
+            /** File Status */
+            file_status: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            index_status: components["schemas"]["IndexStatusDTO"];
+            /** Is Archived */
+            is_archived: boolean;
+            /** Is Starred */
+            is_starred: boolean;
+            /** Links */
+            links?: components["schemas"]["DocumentLinkDTO"][];
+            /** Page Count */
+            page_count?: number | null;
+            /** Parse Status */
+            parse_status: string;
+            /** Pdf Url */
+            pdf_url?: string | null;
+            /** Quick Note */
+            quick_note?: string | null;
+            /**
+             * Read Status
+             * @enum {string}
+             */
+            read_status: "unread" | "to_read" | "reading" | "read";
+            /** Revision */
+            revision: number;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "upload" | "arxiv";
+            /** Status Detail */
+            status_detail?: {
+                [key: string]: unknown;
+            };
+            /** Storage Slug */
+            storage_slug: string;
+            /** Summary Status */
+            summary_status: string;
+            /** Title */
+            title: string;
+            /** Title Zh */
+            title_zh?: string | null;
+            /** Translation Status */
+            translation_status: string;
+            /** Trashed At */
+            trashed_at?: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** User Edited Fields */
+            user_edited_fields?: string[];
+            /** Vector Status */
+            vector_status: string;
+            /** Venue */
+            venue?: string | null;
+            /** Year */
+            year?: number | null;
+        };
+        /** DocumentLinkDTO */
+        DocumentLinkDTO: {
+            /**
+             * Kind
+             * @default other
+             * @enum {string}
+             */
+            kind: "official_code" | "third_party_code" | "project_page" | "dataset" | "other";
+            /** Label */
+            label: string;
+            /** Url */
+            url: string;
+        };
+        /** DocumentListResponse */
+        DocumentListResponse: {
+            /** Items */
+            items: components["schemas"]["DocumentDTO"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** DocumentStatusDTO */
+        DocumentStatusDTO: {
+            /** Active Revision Id */
+            active_revision_id?: string | null;
+            /** Bm25 Status */
+            bm25_status: string;
+            /** File Status */
+            file_status: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            index_status: components["schemas"]["IndexStatusDTO"];
+            /** Page Count */
+            page_count?: number | null;
+            /** Parse Status */
+            parse_status: string;
+            /** Status Detail */
+            status_detail?: {
+                [key: string]: unknown;
+            };
+            /** Summary Status */
+            summary_status: string;
+            /** Translation Status */
+            translation_status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Vector Status */
+            vector_status: string;
         };
         /** EvidenceAddedEvent */
         EvidenceAddedEvent: {
@@ -91,6 +786,11 @@ export interface components {
              */
             source_kind: "paper_block" | "user_note" | "annotation";
         };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -105,6 +805,70 @@ export interface components {
             status: "ok" | "degraded";
             /** Version */
             version: string;
+        };
+        /** ImportBatchResponse */
+        ImportBatchResponse: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Items */
+            items: components["schemas"]["ImportReceiptDTO"][];
+        };
+        /** ImportReceiptDTO */
+        ImportReceiptDTO: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Doc Id */
+            doc_id?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "created" | "duplicate" | "pending_download" | "failed";
+            /** Pdf Url */
+            pdf_url?: string | null;
+            /**
+             * Source Kind
+             * @enum {string}
+             */
+            source_kind: "upload" | "arxiv";
+            /** Source Ref */
+            source_ref: string;
+            /** Title */
+            title?: string | null;
+        };
+        /** IndexStatusDTO */
+        IndexStatusDTO: {
+            /** Bm25 Ready */
+            bm25_ready: boolean;
+            /** Vector Ready */
+            vector_ready: boolean;
+        };
+        /** InitAdminRequest */
+        InitAdminRequest: {
+            /** Password */
+            password: string;
+            /** Username */
+            username: string;
+        };
+        /** LoginRequest */
+        LoginRequest: {
+            /** Password */
+            password: string;
+            /** Username */
+            username: string;
         };
         /** MessageReplaceEvent */
         MessageReplaceEvent: {
@@ -128,6 +892,219 @@ export interface components {
             content_md: string;
             /** Reason */
             reason: string;
+        };
+        /** MetadataPatchRequest */
+        MetadataPatchRequest: {
+            /** Abstract */
+            abstract?: string | null;
+            /** Arxiv Id */
+            arxiv_id?: string | null;
+            /** Authors */
+            authors?: string[] | null;
+            /** Ccf Rank */
+            ccf_rank?: string | null;
+            /** Citation Key */
+            citation_key?: string | null;
+            /** Doc Type */
+            doc_type?: ("paper" | "preprint" | "survey" | "thesis" | "book_chapter" | "other") | null;
+            /** Doi */
+            doi?: string | null;
+            /** Is Starred */
+            is_starred?: boolean | null;
+            /** Links */
+            links?: components["schemas"]["DocumentLinkDTO"][] | null;
+            /** Quick Note */
+            quick_note?: string | null;
+            /** Read Status */
+            read_status?: ("unread" | "to_read" | "reading" | "read") | null;
+            /** Title */
+            title?: string | null;
+            /** Title Zh */
+            title_zh?: string | null;
+            /** Venue */
+            venue?: string | null;
+            /** Year */
+            year?: number | null;
+        };
+        /** ModelConfigDTO */
+        ModelConfigDTO: {
+            /** Api Key Hint */
+            api_key_hint?: string | null;
+            /** Base Url */
+            base_url?: string | null;
+            /**
+             * Cloud Upload Disclosure
+             * @default false
+             */
+            cloud_upload_disclosure: boolean;
+            /** Configured */
+            configured: boolean;
+            /** Extra Params */
+            extra_params?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Has Api Key
+             * @default false
+             */
+            has_api_key: boolean;
+            /**
+             * Is Enabled
+             * @default false
+             */
+            is_enabled: boolean;
+            /** Last Test At */
+            last_test_at?: string | null;
+            /** Last Test Ok */
+            last_test_ok?: boolean | null;
+            /** Model Name */
+            model_name?: string | null;
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            /**
+             * Slot
+             * @enum {string}
+             */
+            slot: "fast_llm" | "reasoning_llm" | "embedding" | "reranker" | "parser_mineru" | "parser_paddle";
+            /** Source */
+            source?: ("user" | "instance_template") | null;
+            /**
+             * Template Available
+             * @default false
+             */
+            template_available: boolean;
+        };
+        /** ModelConfigUpsertRequest */
+        ModelConfigUpsertRequest: {
+            /** Api Key */
+            api_key?: string | null;
+            /** Base Url */
+            base_url?: string | null;
+            /** Extra Params */
+            extra_params?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Is Enabled
+             * @default true
+             */
+            is_enabled: boolean;
+            /** Model Name */
+            model_name?: string | null;
+            /**
+             * Source
+             * @default user
+             * @enum {string}
+             */
+            source: "user" | "instance_template";
+        };
+        /** ModelConfigUpsertResponse */
+        ModelConfigUpsertResponse: {
+            config: components["schemas"]["ModelConfigDTO"];
+            /**
+             * Stale Embedding Docs
+             * @default 0
+             */
+            stale_embedding_docs: number;
+        };
+        /** ModelTestResponse */
+        ModelTestResponse: {
+            /** Detail */
+            detail: string;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Ok */
+            ok: boolean;
+            /**
+             * Slot
+             * @enum {string}
+             */
+            slot: "fast_llm" | "reasoning_llm" | "embedding" | "reranker" | "parser_mineru" | "parser_paddle";
+            /**
+             * Tested At
+             * Format: date-time
+             */
+            tested_at: string;
+        };
+        /** ParseRevisionDTO */
+        ParseRevisionDTO: {
+            /** Adapter Version */
+            adapter_version: string;
+            /** Block Count */
+            block_count?: number | null;
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "l0_pymupdf" | "l1_mineru_vlm" | "l1_paddle_vl";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Doc Id
+             * Format: uuid
+             */
+            doc_id: string;
+            /** Error Code */
+            error_code?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Page Count */
+            page_count?: number | null;
+            /** Provider Model */
+            provider_model?: string | null;
+            /** Quality */
+            quality?: {
+                [key: string]: unknown;
+            };
+            /** Requested By */
+            requested_by: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "succeeded" | "failed" | "rejected";
+        };
+        /** ReparseRequest */
+        ReparseRequest: {
+            /**
+             * Channel
+             * @default l0_pymupdf
+             * @enum {string}
+             */
+            channel: "l0_pymupdf" | "l1_mineru_vlm" | "l1_paddle_vl";
+        };
+        /** ReparseResponse */
+        ReparseResponse: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "l0_pymupdf" | "l1_mineru_vlm" | "l1_paddle_vl";
+            /** Status */
+            status: string;
+            /**
+             * Task Id
+             * Format: uuid
+             */
+            task_id: string;
+        };
+        /** RevisionListResponse */
+        RevisionListResponse: {
+            /** Active Revision Id */
+            active_revision_id?: string | null;
+            /** Items */
+            items: components["schemas"]["ParseRevisionDTO"][];
         };
         /** ScopeSnapshotEvent */
         ScopeSnapshotEvent: {
@@ -159,6 +1136,67 @@ export interface components {
         SetupStatusResponse: {
             /** Initialized */
             initialized: boolean;
+        };
+        /** TaskDTO */
+        TaskDTO: {
+            /** Attempt */
+            attempt: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Doc Id */
+            doc_id?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Safe Msg */
+            error_safe_msg?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "arxiv_fetch" | "parse_l0" | "parse_l1" | "publish_revision" | "build_chunks" | "embed_chunks" | "embed_document" | "generate_summary" | "generate_brief" | "translate_full" | "purge_document" | "gc";
+            /** Max Attempts */
+            max_attempts: number;
+            /** Priority */
+            priority: number;
+            /** Progress Pct */
+            progress_pct: number;
+            /** Started At */
+            started_at?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "retry_wait" | "succeeded" | "failed" | "blocked" | "cancelled" | "superseded";
+            /** Target */
+            target?: {
+                [key: string]: unknown;
+            };
+        };
+        /** TaskListResponse */
+        TaskListResponse: {
+            /** Items */
+            items: components["schemas"]["TaskDTO"][];
+        };
+        /** TaskStatDTO */
+        TaskStatDTO: {
+            /** Kind */
+            kind: string;
+            /** Oldest Queued Sec */
+            oldest_queued_sec: number | null;
+            /** Status */
+            status: string;
+            /** Task Count */
+            task_count: number;
         };
         /** TextDeltaEvent */
         TextDeltaEvent: {
@@ -260,6 +1298,55 @@ export interface components {
              */
             status: "completed" | "stopped" | "failed";
         };
+        /** UpdateUserRequest */
+        UpdateUserRequest: {
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Password */
+            password?: string | null;
+        };
+        /** UserDTO */
+        UserDTO: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "admin" | "user";
+            /** Session Epoch */
+            session_epoch: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Username */
+            username: string;
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Context */
+            ctx?: Record<string, never>;
+            /** Input */
+            input?: unknown;
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -269,6 +1356,570 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    admin_diagnostics_api_v1_admin_diagnostics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDiagnosticsResponse"];
+                };
+            };
+        };
+    };
+    admin_list_users_api_v1_admin_users_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserDTO"][];
+                };
+            };
+        };
+    };
+    admin_create_user_api_v1_admin_users_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_update_user_api_v1_admin_users__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    login_api_v1_auth_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthMeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_api_v1_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_me_api_v1_auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthMeResponse"];
+                };
+            };
+        };
+    };
+    list_documents_api_v1_documents_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                read_status?: ("unread" | "to_read" | "reading" | "read") | null;
+                is_starred?: boolean | null;
+                is_archived?: boolean;
+                trashed?: boolean;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_document_api_v1_documents__doc_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_document_api_v1_documents__doc_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-match"?: string | null;
+            };
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetadataPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_document_asset_api_v1_documents__doc_id__assets__asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: string;
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_blocks_api_v1_documents__doc_id__blocks_get: {
+        parameters: {
+            query?: {
+                revision?: string | null;
+            };
+            header?: never;
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_document_page_image_api_v1_documents__doc_id__pages__page_no__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: string;
+                page_no: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_document_pdf_api_v1_documents__doc_id__pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    attach_document_pdf_api_v1_documents__doc_id__pdf_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_attach_document_pdf_api_v1_documents__doc_id__pdf_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_reparse_api_v1_documents__doc_id__reparse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReparseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReparseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_revisions_api_v1_documents__doc_id__revisions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_document_status_api_v1_documents__doc_id__status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentStatusDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    user_events_sse_api_v1_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     health_api_v1_health_get: {
         parameters: {
             query?: never;
@@ -289,6 +1940,228 @@ export interface operations {
             };
         };
     };
+    collect_arxiv_api_v1_imports_arxiv_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArxivCollectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportBatchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_pdfs_api_v1_imports_upload_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_pdfs_api_v1_imports_upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportBatchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_model_configs_api_v1_settings_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelConfigDTO"][];
+                };
+            };
+        };
+    };
+    get_model_config_api_v1_settings_models__slot__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slot: "fast_llm" | "reasoning_llm" | "embedding" | "reranker" | "parser_mineru" | "parser_paddle";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelConfigDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upsert_model_config_api_v1_settings_models__slot__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-match"?: string | null;
+            };
+            path: {
+                slot: "fast_llm" | "reasoning_llm" | "embedding" | "reranker" | "parser_mineru" | "parser_paddle";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelConfigUpsertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelConfigUpsertResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_model_config_api_v1_settings_models__slot__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slot: "fast_llm" | "reasoning_llm" | "embedding" | "reranker" | "parser_mineru" | "parser_paddle";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelTestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    init_admin_api_v1_setup_init_admin_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InitAdminRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     setup_status_api_v1_setup_status_get: {
         parameters: {
             query?: never;
@@ -305,6 +2178,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SetupStatusResponse"];
+                };
+            };
+        };
+    };
+    list_tasks_api_v1_tasks_get: {
+        parameters: {
+            query?: {
+                doc_id?: string | null;
+                status?: ("queued" | "running" | "retry_wait" | "succeeded" | "failed" | "blocked" | "cancelled" | "superseded") | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_task_api_v1_tasks__task_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_task_api_v1_tasks__task_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

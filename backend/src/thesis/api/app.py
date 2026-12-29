@@ -1,21 +1,24 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, cast
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import TypeAdapter
 
-from thesis.api.schemas import (
-    ErrorResponse,
-    HealthResponse,
-    SetupStatusResponse,
-    TurnEvent,
-)
+from thesis.api.container import build_container
+from thesis.api.routers.identity import router as identity_router
+from thesis.api.routers.library import router as library_router
+from thesis.api.routers.parsing import router as parsing_router
+from thesis.api.routers.tasks import router as tasks_router
+from thesis.api.schemas import ErrorResponse, HealthResponse, TurnEvent
 from thesis.core.config import Settings, get_settings
+from thesis.core.logging import configure_logging
 from thesis.core.storage import DomainError, new_id
 
 APP_VERSION = "0.1.0"
@@ -43,14 +46,37 @@ def _attach_turn_event_schema(app: FastAPI) -> None:
     app.openapi = custom_openapi  # type: ignore[method-assign]
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    model_http_transport: httpx.AsyncBaseTransport | None = None,
+    arxiv_http_transport: httpx.AsyncBaseTransport | None = None,
+    arxiv_throttle_seconds: float = 3.0,
+) -> FastAPI:
+    configure_logging()
     cfg = settings or get_settings()
+    container = build_container(
+        cfg,
+        model_http_transport=model_http_transport,
+        arxiv_http_transport=arxiv_http_transport,
+        arxiv_throttle_seconds=arxiv_throttle_seconds,
+    )
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        try:
+            yield
+        finally:
+            container.dispose()
+
     app = FastAPI(
         title="Academic Literature Reading Assistant API",
         version=APP_VERSION,
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
+        lifespan=lifespan,
     )
+    app.state.container = container
 
     @app.exception_handler(DomainError)
     async def handle_domain_error(_request: Request, exc: DomainError) -> JSONResponse:
@@ -63,12 +89,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(status_code=exc.status_code, content=body.model_dump())
 
     @app.get("/api/v1/health", response_model=HealthResponse, tags=["ops"])
-    async def health() -> HealthResponse:
-        return HealthResponse(status="ok", version=APP_VERSION, database="not_checked")
+    def health() -> HealthResponse:
+        db_ok = container.check_database()
+        return HealthResponse(
+            status="ok" if db_ok else "degraded",
+            version=APP_VERSION,
+            database="ok" if db_ok else "unavailable",
+        )
 
-    @app.get("/api/v1/setup/status", response_model=SetupStatusResponse, tags=["auth"])
-    async def setup_status() -> SetupStatusResponse:
-        return SetupStatusResponse(initialized=False)
+    app.include_router(identity_router)
+    app.include_router(library_router)
+    app.include_router(parsing_router)
+    app.include_router(tasks_router)
 
     _attach_turn_event_schema(app)
 

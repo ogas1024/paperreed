@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import asyncio
+
+from tests.acceptance.conftest import LiveEnv, login_client, make_sample_pdf_bytes, open_client
+
+
+def test_V01_cross_tenant_isolation_api_files_tasks_and_admin(live_env: LiveEnv) -> None:
+    """V01: Strict UserA/UserB isolation across APIs, PDF Range stream, assets, tasks & RLS."""
+    c_admin = live_env.client
+
+    # 1. Empty instance -> bootstrap initial admin (only allowed once)
+    assert c_admin.get("/api/v1/setup/status").json() == {"initialized": False}
+    r_init = c_admin.post(
+        "/api/v1/setup/init-admin",
+        json={"username": "admin", "password": "AdminPassword123"},
+    )
+    assert r_init.status_code == 201
+    assert c_admin.get("/api/v1/setup/status").json() == {"initialized": True}
+    assert (
+        c_admin.post(
+            "/api/v1/setup/init-admin",
+            json={"username": "admin2", "password": "AdminPassword123"},
+        ).status_code
+        == 409
+    )
+
+    admin_csrf = login_client(c_admin, "admin", "AdminPassword123")
+    # Admin creates UserA and UserB
+    for uname in ("user_a", "user_b"):
+        r_u = c_admin.post(
+            "/api/v1/admin/users",
+            headers={"X-CSRF-Token": admin_csrf},
+            json={"username": uname, "password": "UserPassword123", "role": "user"},
+        )
+        assert r_u.status_code == 201
+
+    shared_pdf = make_sample_pdf_bytes(
+        "FRBNet Low-Light Paper",
+        "UserA unique sentinel phrase: ALPHA-OMEGA-9911 for frequency decomposition.",
+    )
+
+    # 2. UserA logs in, uploads PDF, edits title, saves secret model key, runs L0 parse
+    with open_client(live_env.app) as c_a:
+        csrf_a = login_client(c_a, "user_a", "UserPassword123")
+        r_up_a = c_a.post(
+            "/api/v1/imports/upload",
+            headers={"X-CSRF-Token": csrf_a},
+            files=[("files", ("frbnet.pdf", shared_pdf, "application/pdf"))],
+        )
+        assert r_up_a.status_code == 201
+        doc_a_id = r_up_a.json()["items"][0]["doc_id"]
+
+        r_patch_a = c_a.patch(
+            f"/api/v1/documents/{doc_a_id}",
+            headers={"X-CSRF-Token": csrf_a, "If-Match": "1"},
+            json={"title": "UserA Custom Title", "quick_note": "Private A note"},
+        )
+        assert r_patch_a.status_code == 200
+
+        # Save encrypted model config and verify only hint is returned
+        r_mod_a = c_a.put(
+            "/api/v1/settings/models/fast_llm",
+            headers={"X-CSRF-Token": csrf_a},
+            json={
+                "source": "user",
+                "base_url": "https://api.openai.com/v1",
+                "model_name": "gpt-4o-mini",
+                "api_key": "sk-usera-secret-key-9999",
+                "is_enabled": True,
+            },
+        )
+        assert r_mod_a.status_code == 200
+        assert r_mod_a.json()["config"]["api_key_hint"] == "sk-…9999"
+        assert "sk-usera-secret-key-9999" not in r_mod_a.text
+
+        # Run worker to finish L0 parse + publish
+        asyncio.run(live_env.worker.drain())
+
+        tasks_a = c_a.get("/api/v1/tasks").json()["items"]
+        assert len(tasks_a) >= 1
+        task_a_id = tasks_a[0]["id"]
+
+        # Verify UserA can read own PDF Range stream
+        r_pdf_a = c_a.get(
+            f"/api/v1/documents/{doc_a_id}/pdf",
+            headers={"Range": "bytes=0-127"},
+        )
+        assert r_pdf_a.status_code == 206
+        assert r_pdf_a.headers["cache-control"] == "private, no-store"
+        assert r_pdf_a.content.startswith(b"%PDF-")
+
+        # Logout UserA and verify cookie immediately invalidated
+        assert c_a.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf_a}).status_code == 204
+        assert c_a.get("/api/v1/auth/me").status_code == 401
+
+    # 3. UserB logs in, uploads the SAME PDF independently, and probes all of UserA's endpoints
+    with open_client(live_env.app) as c_b:
+        csrf_b = login_client(c_b, "user_b", "UserPassword123")
+
+        # UserB uploads identical PDF -> must succeed independently with its own doc_id
+        r_up_b = c_b.post(
+            "/api/v1/imports/upload",
+            headers={"X-CSRF-Token": csrf_b},
+            files=[("files", ("frbnet.pdf", shared_pdf, "application/pdf"))],
+        )
+        assert r_up_b.status_code == 201
+        assert r_up_b.json()["items"][0]["outcome"] == "created"
+        doc_b_id = r_up_b.json()["items"][0]["doc_id"]
+        assert doc_b_id != doc_a_id
+
+        assert (
+            c_b.patch(
+                f"/api/v1/documents/{doc_b_id}",
+                headers={"X-CSRF-Token": csrf_b, "If-Match": "1"},
+                json={"title": "UserB Independent Title"},
+            ).status_code
+            == 200
+        )
+
+        # Cross-tenant probes MUST all return 404 (and 403 for admin endpoints)
+        assert c_b.get(f"/api/v1/documents/{doc_a_id}").status_code == 404
+        assert c_b.get(f"/api/v1/documents/{doc_a_id}/status").status_code == 404
+        assert c_b.get(f"/api/v1/documents/{doc_a_id}/pdf").status_code == 404
+        assert c_b.get(f"/api/v1/documents/{doc_a_id}/revisions").status_code == 404
+        assert c_b.get(f"/api/v1/documents/{doc_a_id}/blocks").status_code == 404
+        assert (
+            c_b.patch(
+                f"/api/v1/documents/{doc_a_id}",
+                headers={"X-CSRF-Token": csrf_b},
+                json={"title": "Hacked"},
+            ).status_code
+            == 404
+        )
+        assert (
+            c_b.post(
+                f"/api/v1/tasks/{task_a_id}/retry",
+                headers={"X-CSRF-Token": csrf_b},
+            ).status_code
+            == 404
+        )
+        assert (
+            c_b.post(
+                f"/api/v1/tasks/{task_a_id}/cancel",
+                headers={"X-CSRF-Token": csrf_b},
+            ).status_code
+            == 404
+        )
+        assert c_b.get("/api/v1/admin/users").status_code == 403
+
+        # UserB's list & model settings must have zero leakage of UserA
+        b_docs = c_b.get("/api/v1/documents").json()["items"]
+        assert len(b_docs) == 1
+        assert b_docs[0]["title"] == "UserB Independent Title"
+        assert "UserA Custom Title" not in c_b.get("/api/v1/documents").text
+
+        b_models = c_b.get("/api/v1/settings/models/fast_llm").json()
+        assert b_models["configured"] is False
+        assert b_models["api_key_hint"] is None
+
+    # 4. Admin diagnostics must contain only aggregate counts and zero tenant content
+    r_diag = c_admin.get("/api/v1/admin/diagnostics")
+    assert r_diag.status_code == 200
+    assert "UserA Custom Title" not in r_diag.text
+    assert "ALPHA-OMEGA-9911" not in r_diag.text
+    assert r_diag.json()["total_users"] == 3
