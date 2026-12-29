@@ -16,12 +16,28 @@ from thesis.core.db import Actor
 from thesis.core.storage import DomainError
 from thesis.modules.library.schemas import (
     ArxivCollectRequest,
+    CitationExportRequest,
+    CitationExportResponse,
+    DeleteImpactResponse,
     DocumentDTO,
+    DocumentFoldersPutRequest,
+    DocumentLifecycleRequest,
     DocumentListResponse,
     DocumentStatusDTO,
+    DocumentTagsPutRequest,
+    FolderCreateRequest,
+    FolderDTO,
+    FolderListResponse,
+    FolderMoveRequest,
+    FolderUpdateRequest,
     ImportBatchResponse,
+    LibrarySearchScope,
     MetadataPatchRequest,
+    PurgeDocumentResponse,
     ReadStatus,
+    TagCreateRequest,
+    TagDTO,
+    TagListResponse,
     UploadSource,
 )
 
@@ -85,6 +101,11 @@ def collect_arxiv(
 @router.get("/documents", response_model=DocumentListResponse, tags=["library"])
 def list_documents(
     q: str | None = Query(default=None),
+    search_scope: LibrarySearchScope = Query(default="all"),
+    folder_id: UUID | None = Query(default=None),
+    tag_id: UUID | None = Query(default=None),
+    unclassified: bool = Query(default=False),
+    recent: bool = Query(default=False),
     read_status: ReadStatus | None = Query(default=None),
     is_starred: bool | None = Query(default=None),
     is_archived: bool = Query(default=False),
@@ -97,6 +118,11 @@ def list_documents(
     return container.library.list_documents(
         actor,
         q=q,
+        search_scope=search_scope,
+        folder_id=folder_id,
+        tag_id=tag_id,
+        unclassified=unclassified,
+        recent=recent,
         read_status=read_status,
         is_starred=is_starred,
         is_archived=is_archived,
@@ -144,6 +170,143 @@ def attach_document_pdf(
 ) -> DocumentDTO:
     src = UploadSource(filename=file.filename or "upload.pdf", chunks=_iter_upload_file(file))
     return container.ingestion.attach_pdf(actor, doc_id, src)
+
+
+# --- Folders, Tags, Lifecycle & Citation Export (Slice 4) ---
+
+
+@router.get("/folders", response_model=FolderListResponse, tags=["organization"])
+def list_folders(
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> FolderListResponse:
+    return container.library.list_folders(actor)
+
+
+@router.post("/folders", response_model=FolderDTO, status_code=201, tags=["organization"])
+def create_folder(
+    body: FolderCreateRequest,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> FolderDTO:
+    return container.library.create_folder(actor, body)
+
+
+@router.patch("/folders/{folder_id}", response_model=FolderDTO, tags=["organization"])
+def update_folder(
+    folder_id: UUID,
+    body: FolderUpdateRequest,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> FolderDTO:
+    return container.library.update_folder(actor, folder_id, body)
+
+
+@router.post("/folders/{folder_id}/move", response_model=FolderDTO, tags=["organization"])
+def move_folder(
+    folder_id: UUID,
+    body: FolderMoveRequest,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> FolderDTO:
+    return container.library.move_folder(actor, folder_id, body)
+
+
+@router.delete("/folders/{folder_id}", status_code=204, tags=["organization"])
+def delete_folder(
+    folder_id: UUID,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> Response:
+    container.library.delete_folder(actor, folder_id)
+    return Response(status_code=204)
+
+
+@router.get("/tags", response_model=TagListResponse, tags=["organization"])
+def list_tags(
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> TagListResponse:
+    return container.library.list_tags(actor)
+
+
+@router.post("/tags", response_model=TagDTO, status_code=201, tags=["organization"])
+def create_tag(
+    body: TagCreateRequest,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> TagDTO:
+    return container.library.create_tag(actor, body)
+
+
+@router.delete("/tags/{tag_id}", status_code=204, tags=["organization"])
+def delete_tag(
+    tag_id: UUID,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> Response:
+    container.library.delete_tag(actor, tag_id)
+    return Response(status_code=204)
+
+
+@router.put("/documents/{doc_id}/folders", response_model=DocumentDTO, tags=["organization"])
+def put_document_folders(
+    doc_id: UUID,
+    body: DocumentFoldersPutRequest,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> DocumentDTO:
+    return container.library.set_document_folders(actor, doc_id, body.folder_ids)
+
+
+@router.put("/documents/{doc_id}/tags", response_model=DocumentDTO, tags=["organization"])
+def put_document_tags(
+    doc_id: UUID,
+    body: DocumentTagsPutRequest,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> DocumentDTO:
+    return container.library.set_document_tags(actor, doc_id, body.tag_ids)
+
+
+@router.post("/documents/{doc_id}/lifecycle", response_model=DocumentDTO, tags=["library"])
+def set_document_lifecycle(
+    doc_id: UUID,
+    body: DocumentLifecycleRequest,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> DocumentDTO:
+    return container.library.set_lifecycle(actor, doc_id, body.op)
+
+
+@router.get(
+    "/documents/{doc_id}/delete-impact", response_model=DeleteImpactResponse, tags=["library"]
+)
+def get_document_delete_impact(
+    doc_id: UUID,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> DeleteImpactResponse:
+    return container.library.delete_impact(actor, doc_id)
+
+
+@router.delete("/documents/{doc_id}", response_model=PurgeDocumentResponse, tags=["library"])
+def purge_document(
+    doc_id: UUID,
+    impact_token: str = Query(..., min_length=1),
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> PurgeDocumentResponse:
+    return container.library.purge_document(actor, doc_id, impact_token=impact_token)
+
+
+@router.post("/citations/export", response_model=CitationExportResponse, tags=["library"])
+def export_citations(
+    body: CitationExportRequest,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> CitationExportResponse:
+    return container.library.export_citations(actor, body)
 
 
 @router.get("/documents/{doc_id}/pdf", tags=["files"])

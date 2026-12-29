@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
+import shutil
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, cast
@@ -14,22 +17,37 @@ from thesis.core.naming import canonicalize_arxiv_id, generate_citation_key, mak
 from thesis.core.storage import DomainError, TenantStorage, new_id, utc_now
 from thesis.modules.identity.service import IdentityService
 from thesis.modules.library.arxiv import ArxivClient
-from thesis.modules.library.models import DocumentModel, ImportItemModel
+from thesis.modules.library.citations import export_citations_text
+from thesis.modules.library.models import DocumentModel, FolderModel, ImportItemModel, TagModel
 from thesis.modules.library.pdf_meta import extract_fast_pdf_metadata
 from thesis.modules.library.repo import LibraryRepo
 from thesis.modules.library.schemas import (
+    CitationExportRequest,
+    CitationExportResponse,
+    DeleteImpactResponse,
     DocType,
     DocumentDTO,
     DocumentFileInfo,
     DocumentLinkDTO,
     DocumentListResponse,
     DocumentStatusDTO,
+    FolderCreateRequest,
+    FolderDTO,
+    FolderListResponse,
+    FolderMoveRequest,
+    FolderUpdateRequest,
     ImportBatchResponse,
     ImportOutcome,
     ImportReceiptDTO,
     IndexStatusDTO,
+    LibrarySearchScope,
+    LifecycleOp,
     MetadataPatchRequest,
+    PurgeDocumentResponse,
     ReadStatus,
+    TagCreateRequest,
+    TagDTO,
+    TagListResponse,
     UploadSource,
 )
 from thesis.modules.tasks.schemas import DocumentStatusProjection
@@ -60,7 +78,12 @@ def _pdf_url(doc: DocumentModel) -> str | None:
     return f"/api/v1/documents/{doc.id}/pdf"
 
 
-def _to_document_dto(doc: DocumentModel) -> DocumentDTO:
+def _to_document_dto(
+    doc: DocumentModel,
+    *,
+    folder_ids: list[UUID] | None = None,
+    tag_ids: list[UUID] | None = None,
+) -> DocumentDTO:
     links = [DocumentLinkDTO.model_validate(item) for item in (doc.links_json or [])]
     return DocumentDTO(
         id=doc.id,
@@ -100,6 +123,8 @@ def _to_document_dto(doc: DocumentModel) -> DocumentDTO:
         ),
         status_detail=dict(doc.status_detail_json or {}),
         pdf_url=_pdf_url(doc),
+        folder_ids=list(folder_ids or []),
+        tag_ids=list(tag_ids or []),
         revision=doc.revision,
         created_at=doc.created_at,
         updated_at=doc.updated_at,
@@ -726,6 +751,11 @@ class LibraryService:
         actor: Actor,
         *,
         q: str | None = None,
+        search_scope: LibrarySearchScope = "all",
+        folder_id: UUID | None = None,
+        tag_id: UUID | None = None,
+        unclassified: bool = False,
+        recent: bool = False,
         read_status: ReadStatus | None = None,
         is_starred: bool | None = None,
         is_archived: bool = False,
@@ -745,6 +775,11 @@ class LibraryService:
             rows = self._repo.list_documents(
                 ts,
                 q=q,
+                search_scope=search_scope,
+                folder_id=folder_id,
+                tag_id=tag_id,
+                unclassified=unclassified,
+                recent=recent,
                 read_status=read_status,
                 is_starred=is_starred,
                 is_archived=is_archived,
@@ -754,9 +789,19 @@ class LibraryService:
             )
             has_more = len(rows) > safe_limit
             page_rows = rows[:safe_limit]
+            doc_ids = [r.id for r in page_rows]
+            folders_map = self._repo.list_folder_ids_for_docs(ts, doc_ids)
+            tags_map = self._repo.list_tag_ids_for_docs(ts, doc_ids)
             next_cursor = page_rows[-1].updated_at.isoformat() if has_more and page_rows else None
             return DocumentListResponse(
-                items=[_to_document_dto(r) for r in page_rows],
+                items=[
+                    _to_document_dto(
+                        r,
+                        folder_ids=folders_map.get(r.id, []),
+                        tag_ids=tags_map.get(r.id, []),
+                    )
+                    for r in page_rows
+                ],
                 next_cursor=next_cursor,
             )
 
@@ -765,7 +810,11 @@ class LibraryService:
             doc = self._repo.get_document(ts, doc_id)
             if doc is None:
                 raise DomainError("NOT_FOUND", "Document not found", status_code=404)
-            return _to_document_dto(doc)
+            fmap = self._repo.list_folder_ids_for_docs(ts, [doc.id])
+            tmap = self._repo.list_tag_ids_for_docs(ts, [doc.id])
+            return _to_document_dto(
+                doc, folder_ids=fmap.get(doc.id, []), tag_ids=tmap.get(doc.id, [])
+            )
 
     def get_document_status(self, actor: Actor, doc_id: UUID) -> DocumentStatusDTO:
         with open_tenant_session(self._factory, actor) as ts:
@@ -911,3 +960,308 @@ class LibraryService:
         if not path.is_file():
             raise DomainError("NOT_FOUND", "Asset file not found", status_code=404)
         return path
+
+    # --- Folders (LIB-002) ---
+
+    def list_folders(self, actor: Actor) -> FolderListResponse:
+        with open_tenant_session(self._factory, actor) as ts:
+            rows = self._repo.list_folders(ts)
+            return FolderListResponse(
+                items=[
+                    FolderDTO(
+                        id=f.id,
+                        parent_id=f.parent_id,
+                        name=f.name,
+                        sort_order=f.sort_order,
+                        document_count=cnt,
+                        created_at=f.created_at,
+                    )
+                    for f, cnt in rows
+                ]
+            )
+
+    def create_folder(self, actor: Actor, req: FolderCreateRequest) -> FolderDTO:
+        name = req.name.strip()
+        if not name:
+            raise DomainError("INVALID_NAME", "文件夹名称不能为空", status_code=400)
+        now = utc_now()
+        with open_tenant_session(self._factory, actor) as ts:
+            if req.parent_id is not None:
+                parent = self._repo.get_folder(ts, req.parent_id)
+                if parent is None:
+                    raise DomainError("NOT_FOUND", "父文件夹不存在", status_code=404)
+            dup = self._repo.find_folder_by_parent_name(ts, req.parent_id, name)
+            if dup is not None:
+                raise DomainError("FOLDER_EXISTS", "同级目录下已存在同名文件夹", status_code=409)
+            folder = FolderModel(
+                id=new_id(),
+                user_id=actor.user_id,
+                parent_id=req.parent_id,
+                name=name,
+                sort_order=req.sort_order,
+                created_at=now,
+            )
+            self._repo.insert_folder(ts, folder)
+            return FolderDTO(
+                id=folder.id,
+                parent_id=folder.parent_id,
+                name=folder.name,
+                sort_order=folder.sort_order,
+                document_count=0,
+                created_at=folder.created_at,
+            )
+
+    def update_folder(self, actor: Actor, folder_id: UUID, req: FolderUpdateRequest) -> FolderDTO:
+        with open_tenant_session(self._factory, actor) as ts:
+            folder = self._repo.get_folder(ts, folder_id)
+            if folder is None:
+                raise DomainError("NOT_FOUND", "Folder not found", status_code=404)
+            if req.name is not None:
+                name = req.name.strip()
+                if not name:
+                    raise DomainError("INVALID_NAME", "文件夹名称不能为空", status_code=400)
+                dup = self._repo.find_folder_by_parent_name(ts, folder.parent_id, name)
+                if dup is not None and dup.id != folder.id:
+                    raise DomainError(
+                        "FOLDER_EXISTS", "同级目录下已存在同名文件夹", status_code=409
+                    )
+                folder.name = name
+            if req.sort_order is not None:
+                folder.sort_order = req.sort_order
+            ts.raw.flush()
+            return FolderDTO(
+                id=folder.id,
+                parent_id=folder.parent_id,
+                name=folder.name,
+                sort_order=folder.sort_order,
+                document_count=0,
+                created_at=folder.created_at,
+            )
+
+    def move_folder(self, actor: Actor, folder_id: UUID, req: FolderMoveRequest) -> FolderDTO:
+        with open_tenant_session(self._factory, actor) as ts:
+            folder = self._repo.get_folder(ts, folder_id)
+            if folder is None:
+                raise DomainError("NOT_FOUND", "Folder not found", status_code=404)
+            new_parent_id = req.parent_id
+            if new_parent_id == folder.id:
+                raise DomainError("FOLDER_CYCLE", "不能将文件夹移动到自身下", status_code=400)
+            if new_parent_id is not None:
+                # Ancestor chain cycle detection
+                cursor_id: UUID | None = new_parent_id
+                visited: set[UUID] = set()
+                while cursor_id is not None:
+                    if cursor_id == folder.id:
+                        raise DomainError(
+                            "FOLDER_CYCLE", "不能将文件夹移动到其子文件夹下", status_code=400
+                        )
+                    if cursor_id in visited:
+                        raise DomainError("FOLDER_CYCLE", "检测到文件夹循环引用", status_code=400)
+                    visited.add(cursor_id)
+                    ancestor = self._repo.get_folder(ts, cursor_id)
+                    if ancestor is None:
+                        raise DomainError("NOT_FOUND", "目标父文件夹不存在", status_code=404)
+                    cursor_id = ancestor.parent_id
+            dup = self._repo.find_folder_by_parent_name(ts, new_parent_id, folder.name)
+            if dup is not None and dup.id != folder.id:
+                raise DomainError("FOLDER_EXISTS", "目标目录下已存在同名文件夹", status_code=409)
+            folder.parent_id = new_parent_id
+            ts.raw.flush()
+            return FolderDTO(
+                id=folder.id,
+                parent_id=folder.parent_id,
+                name=folder.name,
+                sort_order=folder.sort_order,
+                document_count=0,
+                created_at=folder.created_at,
+            )
+
+    def delete_folder(self, actor: Actor, folder_id: UUID) -> None:
+        with open_tenant_session(self._factory, actor) as ts:
+            folder = self._repo.get_folder(ts, folder_id)
+            if folder is None:
+                raise DomainError("NOT_FOUND", "Folder not found", status_code=404)
+            # Re-parent direct children to folder.parent_id to satisfy ON DELETE RESTRICT
+            self._repo.reparent_child_folders(
+                ts, old_parent_id=folder.id, new_parent_id=folder.parent_id
+            )
+            self._repo.delete_folder(ts, folder)
+
+    def set_document_folders(
+        self, actor: Actor, doc_id: UUID, folder_ids: list[UUID]
+    ) -> DocumentDTO:
+        unique_ids = list(dict.fromkeys(folder_ids))
+        now = utc_now()
+        with open_tenant_session(self._factory, actor) as ts:
+            doc = self._repo.get_document(ts, doc_id)
+            if doc is None:
+                raise DomainError("NOT_FOUND", "Document not found", status_code=404)
+            for fid in unique_ids:
+                if self._repo.get_folder(ts, fid) is None:
+                    raise DomainError("NOT_FOUND", f"Folder not found: {fid}", status_code=404)
+            self._repo.replace_document_folders(ts, doc_id=doc.id, folder_ids=unique_ids, now=now)
+            tmap = self._repo.list_tag_ids_for_docs(ts, [doc.id])
+            return _to_document_dto(doc, folder_ids=unique_ids, tag_ids=tmap.get(doc.id, []))
+
+    # --- Tags (LIB-002) ---
+
+    def list_tags(self, actor: Actor) -> TagListResponse:
+        with open_tenant_session(self._factory, actor) as ts:
+            rows = self._repo.list_tags(ts)
+            return TagListResponse(
+                items=[
+                    TagDTO(
+                        id=t.id,
+                        name=t.name,
+                        color=t.color,
+                        document_count=cnt,
+                        created_at=t.created_at,
+                    )
+                    for t, cnt in rows
+                ]
+            )
+
+    def create_tag(self, actor: Actor, req: TagCreateRequest) -> TagDTO:
+        name = req.name.strip()
+        if not name:
+            raise DomainError("INVALID_NAME", "标签名称不能为空", status_code=400)
+        now = utc_now()
+        with open_tenant_session(self._factory, actor) as ts:
+            existing = self._repo.find_tag_by_name_ci(ts, name)
+            if existing is not None:
+                return TagDTO(
+                    id=existing.id,
+                    name=existing.name,
+                    color=existing.color,
+                    document_count=0,
+                    created_at=existing.created_at,
+                )
+            tag = TagModel(
+                id=new_id(),
+                user_id=actor.user_id,
+                name=name,
+                color=req.color.strip() or "slate",
+                created_at=now,
+            )
+            self._repo.insert_tag(ts, tag)
+            return TagDTO(
+                id=tag.id,
+                name=tag.name,
+                color=tag.color,
+                document_count=0,
+                created_at=tag.created_at,
+            )
+
+    def delete_tag(self, actor: Actor, tag_id: UUID) -> None:
+        with open_tenant_session(self._factory, actor) as ts:
+            tag = self._repo.get_tag(ts, tag_id)
+            if tag is None:
+                raise DomainError("NOT_FOUND", "Tag not found", status_code=404)
+            self._repo.delete_tag(ts, tag)
+
+    def set_document_tags(self, actor: Actor, doc_id: UUID, tag_ids: list[UUID]) -> DocumentDTO:
+        unique_ids = list(dict.fromkeys(tag_ids))
+        with open_tenant_session(self._factory, actor) as ts:
+            doc = self._repo.get_document(ts, doc_id)
+            if doc is None:
+                raise DomainError("NOT_FOUND", "Document not found", status_code=404)
+            for tid in unique_ids:
+                if self._repo.get_tag(ts, tid) is None:
+                    raise DomainError("NOT_FOUND", f"Tag not found: {tid}", status_code=404)
+            self._repo.replace_document_tags(ts, doc_id=doc.id, tag_ids=unique_ids)
+            fmap = self._repo.list_folder_ids_for_docs(ts, [doc.id])
+            return _to_document_dto(doc, folder_ids=fmap.get(doc.id, []), tag_ids=unique_ids)
+
+    # --- Lifecycle, Delete Impact & Purge (LIB-003) ---
+
+    def _compute_impact_token(self, user_id: UUID, doc_id: UUID, revision: int) -> str:
+        msg = f"purge:{user_id}:{doc_id}:{revision}".encode()
+        return hmac.new(b"thesis-purge-impact-v1", msg, hashlib.sha256).hexdigest()[:32]
+
+    def set_lifecycle(self, actor: Actor, doc_id: UUID, op: LifecycleOp) -> DocumentDTO:
+        now = utc_now()
+        with open_tenant_session(self._factory, actor) as ts:
+            doc = self._repo.get_document_for_update(ts, doc_id)
+            if doc is None or doc.lifecycle != "active":
+                raise DomainError("NOT_FOUND", "Document not found", status_code=404)
+            if op == "archive":
+                doc.is_archived = True
+            elif op == "unarchive":
+                doc.is_archived = False
+            elif op == "trash":
+                doc.trashed_at = now
+            elif op == "restore":
+                doc.trashed_at = None
+            doc.revision += 1
+            doc.updated_at = now
+            ts.raw.flush()
+            fmap = self._repo.list_folder_ids_for_docs(ts, [doc.id])
+            tmap = self._repo.list_tag_ids_for_docs(ts, [doc.id])
+            return _to_document_dto(
+                doc, folder_ids=fmap.get(doc.id, []), tag_ids=tmap.get(doc.id, [])
+            )
+
+    def delete_impact(self, actor: Actor, doc_id: UUID) -> DeleteImpactResponse:
+        with open_tenant_session(self._factory, actor) as ts:
+            doc = self._repo.get_document(ts, doc_id)
+            if doc is None or doc.lifecycle != "active":
+                raise DomainError("NOT_FOUND", "Document not found", status_code=404)
+            note_cnt, ann_cnt, sess_cnt, proj_names = self._repo.compute_delete_impact(ts, doc.id)
+            token = self._compute_impact_token(actor.user_id, doc.id, doc.revision)
+            return DeleteImpactResponse(
+                doc_id=doc.id,
+                title=doc.title,
+                note_count=note_cnt,
+                annotation_count=ann_cnt,
+                session_count=sess_cnt,
+                project_count=len(proj_names),
+                project_names=proj_names,
+                impact_token=token,
+            )
+
+    def purge_document(
+        self, actor: Actor, doc_id: UUID, *, impact_token: str
+    ) -> PurgeDocumentResponse:
+        storage_dir = self._identity.get_user_storage_dir(actor.user_id)
+        with open_tenant_session(self._factory, actor) as ts:
+            doc = self._repo.get_document_for_update(ts, doc_id)
+            if doc is None:
+                raise DomainError("NOT_FOUND", "Document not found", status_code=404)
+            expected = self._compute_impact_token(actor.user_id, doc.id, doc.revision)
+            if not hmac.compare_digest(impact_token.strip(), expected):
+                raise DomainError(
+                    "INVALID_IMPACT_TOKEN",
+                    "请先预览删除影响范围并使用最新确认令牌彻底删除。",
+                    status_code=409,
+                )
+            storage_slug = doc.storage_slug
+            self._repo.delete_document_row(ts, doc)
+
+        # Clean up physical paper directory (best-effort after DB commit)
+        try:
+            paper_dir = self._storage.resolve_safe_path(storage_dir, f"papers/{storage_slug}")
+            if paper_dir.is_dir():
+                shutil.rmtree(paper_dir, ignore_errors=True)
+        except DomainError:
+            pass
+        return PurgeDocumentResponse(doc_id=doc_id, purged=True)
+
+    # --- Citation Export (LIB-001③) ---
+
+    def export_citations(self, actor: Actor, req: CitationExportRequest) -> CitationExportResponse:
+        with open_tenant_session(self._factory, actor) as ts:
+            target_ids: list[UUID] = []
+            if req.doc_ids is not None:
+                target_ids = list(dict.fromkeys(req.doc_ids))
+            elif req.project_id is not None:
+                target_ids = self._repo.list_project_doc_ids(ts, req.project_id)
+            else:
+                raise DomainError(
+                    "INVALID_REQUEST", "必须提供 doc_ids 或 project_id", status_code=400
+                )
+            rows = self._repo.list_documents_by_ids(ts, target_ids)
+            by_id = {r.id: r for r in rows}
+            ordered = [by_id[did] for did in target_ids if did in by_id]
+            dtos = [_to_document_dto(r) for r in ordered]
+        content = export_citations_text(dtos, req.format)
+        return CitationExportResponse(format=req.format, count=len(dtos), content=content)

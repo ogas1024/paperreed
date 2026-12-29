@@ -40,6 +40,18 @@ class TextDeltaPayload(StrictEventModel):
     delta: str
 
 
+class NoteProposalPayload(StrictEventModel):
+    proposal_id: UUID
+    scope_type: Literal["document", "project"]
+    doc_id: UUID | None = None
+    project_id: UUID | None = None
+    target_note_id: UUID | None = None
+    write_mode: Literal["create_new", "append"]
+    proposed_title: str
+    draft_md: str
+    status: Literal["pending", "applying", "applied", "rejected", "expired"] = "pending"
+
+
 class CitationsVerifiedPayload(StrictEventModel):
     valid_refs: list[int]
     invalid_refs: list[int]
@@ -91,6 +103,13 @@ class TextDeltaEvent(StrictEventModel):
     payload: TextDeltaPayload
 
 
+class NoteProposalEvent(StrictEventModel):
+    turn_id: UUID
+    seq: int
+    type: Literal["note_proposal"] = "note_proposal"
+    payload: NoteProposalPayload
+
+
 class CitationsVerifiedEvent(StrictEventModel):
     turn_id: UUID
     seq: int
@@ -118,6 +137,7 @@ TurnEvent = Annotated[
     | ToolCallFinishedEvent
     | EvidenceAddedEvent
     | TextDeltaEvent
+    | NoteProposalEvent
     | CitationsVerifiedEvent
     | MessageReplaceEvent
     | TurnTerminalEvent,

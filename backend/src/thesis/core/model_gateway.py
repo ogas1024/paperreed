@@ -24,19 +24,38 @@ class GatewayCredentials:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolCallSpec:
+    id: str
+    name: str
+    arguments_json: str
+
+
+@dataclass(frozen=True, slots=True)
 class ModelPromptMessage:
-    role: Literal["system", "user", "assistant"]
+    role: Literal["system", "user", "assistant", "tool"]
     content: str
+    tool_calls: tuple[ToolCallSpec, ...] = ()
+    tool_call_id: str | None = None
+    name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ModelPromptRequest:
     """Typed prompt payload constructed exclusively by PromptAssembler (I6)."""
 
-    purpose: Literal["chat_answer", "query_expansion", "eval_answer", "summary", "brief"]
+    purpose: Literal[
+        "chat_answer",
+        "agent_step",
+        "query_expansion",
+        "eval_answer",
+        "summary",
+        "brief",
+        "title",
+    ]
     messages: tuple[ModelPromptMessage, ...]
     temperature: float = 0.0
     max_tokens: int | None = None
+    tools: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +67,7 @@ class ChatCompletionResult:
     ttft_ms: int = 0
     duration_ms: int = 0
     raw_response: dict[str, Any] = field(default_factory=dict[str, Any])
+    tool_calls: tuple[ToolCallSpec, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,18 +195,39 @@ class HttpModelGateway:
             vectors.append(l2_normalize(vec))
         return vectors
 
+    @staticmethod
+    def _serialize_message(m: ModelPromptMessage) -> dict[str, Any]:
+        out: dict[str, Any] = {"role": m.role, "content": m.content}
+        if m.tool_calls:
+            out["tool_calls"] = [
+                {
+                    "id": tc.id,
+                    "type": "function",
+                    "function": {"name": tc.name, "arguments": tc.arguments_json},
+                }
+                for tc in m.tool_calls
+            ]
+        if m.tool_call_id is not None:
+            out["tool_call_id"] = m.tool_call_id
+        if m.name is not None:
+            out["name"] = m.name
+        return out
+
     async def chat_complete(
         self, creds: GatewayCredentials, prompt: ModelPromptRequest
     ) -> ChatCompletionResult:
         url = self._endpoint(creds, "/chat/completions")
         payload: dict[str, Any] = {
             "model": creds.model_name,
-            "messages": [{"role": m.role, "content": m.content} for m in prompt.messages],
+            "messages": [self._serialize_message(m) for m in prompt.messages],
             "temperature": prompt.temperature,
             "stream": False,
         }
         if prompt.max_tokens is not None:
             payload["max_tokens"] = prompt.max_tokens
+        if prompt.tools:
+            payload["tools"] = list(prompt.tools)
+            payload["tool_choice"] = "auto"
 
         t0 = time.perf_counter()
         try:
@@ -222,6 +263,22 @@ class HttpModelGateway:
             )
         msg = cast(dict[str, Any], choices[0].get("message") or {})
         content = str(msg.get("content") or "")
+        raw_tcs = cast(list[dict[str, Any]], msg.get("tool_calls") or [])
+        parsed_tcs: list[ToolCallSpec] = []
+        for idx, tc in enumerate(raw_tcs):
+            fn = cast(dict[str, Any], tc.get("function") or {})
+            fn_name = str(fn.get("name") or "").strip()
+            if not fn_name:
+                continue
+            raw_args = fn.get("arguments")
+            args_str = raw_args if isinstance(raw_args, str) else json.dumps(raw_args or {})
+            parsed_tcs.append(
+                ToolCallSpec(
+                    id=str(tc.get("id") or f"call_{idx + 1}"),
+                    name=fn_name,
+                    arguments_json=args_str,
+                )
+            )
         usage = cast(dict[str, Any], body.get("usage") or {})
         return ChatCompletionResult(
             content=content,
@@ -231,6 +288,7 @@ class HttpModelGateway:
             ttft_ms=elapsed_ms,
             duration_ms=elapsed_ms,
             raw_response=body,
+            tool_calls=tuple(parsed_tcs),
         )
 
     async def chat_stream(

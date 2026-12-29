@@ -10,6 +10,7 @@ from thesis.modules.identity.service import IdentityService
 from thesis.modules.indexing.service import IndexService
 from thesis.modules.library.schemas import DocumentDTO
 from thesis.modules.library.service import LibraryService
+from thesis.modules.projects.service import ProjectService
 from thesis.modules.retrieval.schemas import (
     EvidenceScope,
     RetrievalMethod,
@@ -36,10 +37,12 @@ class ScopeResolver:
         identity_service: IdentityService,
         library_service: LibraryService,
         index_service: IndexService,
+        project_service: ProjectService | None = None,
     ) -> None:
         self._identity = identity_service
         self._library = library_service
         self._indexing = index_service
+        self._projects = project_service
 
     def resolve(
         self,
@@ -47,6 +50,7 @@ class ScopeResolver:
         *,
         scope_type: str,
         session_doc_id: UUID | None,
+        session_project_id: UUID | None = None,
         requested_doc_ids: list[UUID] | None,
         retrieval_method: RetrievalMethod = "hybrid",
     ) -> ResolvedScope:
@@ -56,6 +60,11 @@ class ScopeResolver:
             candidate_ids = list(dict.fromkeys(requested_doc_ids))
         elif scope_type == "document":
             candidate_ids = [session_doc_id] if session_doc_id is not None else []
+        elif scope_type == "project":
+            if session_project_id is not None and self._projects is not None:
+                candidate_ids = self._projects.get_project_member_doc_ids(actor, session_project_id)
+            else:
+                candidate_ids = []
         elif scope_type == "library":
             candidate_ids = [d.id for d in self._library.list_all_active_documents(actor)]
         else:

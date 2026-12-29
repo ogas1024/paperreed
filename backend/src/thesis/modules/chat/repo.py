@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from datetime import datetime
+from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import CursorResult, delete, func, or_, select, update
 
 from thesis.core.db import TenantSession
 from thesis.modules.chat.models import (
@@ -35,6 +37,7 @@ class ChatRepo:
         ts: TenantSession,
         *,
         doc_id: UUID | None = None,
+        project_id: UUID | None = None,
         scope_type: str | None = None,
         limit: int = 50,
     ) -> list[ChatSessionModel]:
@@ -44,10 +47,79 @@ class ChatRepo:
         )
         if doc_id is not None:
             stmt = stmt.where(ChatSessionModel.doc_id == doc_id)
+        if project_id is not None:
+            stmt = stmt.where(ChatSessionModel.project_id == project_id)
         if scope_type is not None:
             stmt = stmt.where(ChatSessionModel.scope_type == scope_type)
         stmt = stmt.order_by(ChatSessionModel.updated_at.desc()).limit(limit)
         return list(ts.raw.execute(stmt).scalars().all())
+
+    def promote_session_atomic(
+        self, ts: TenantSession, session_id: UUID, now: datetime
+    ) -> ChatSessionModel | None:
+        """Atomic idempotent flip of Quick Chat to full Chat (Architecture §5.6)."""
+        ts.raw.execute(
+            update(ChatSessionModel)
+            .where(
+                ChatSessionModel.user_id == ts.actor.user_id,
+                ChatSessionModel.id == session_id,
+                ChatSessionModel.is_ephemeral.is_(True),
+            )
+            .values(
+                is_ephemeral=False,
+                ephemeral_lease_until=None,
+                updated_at=now,
+            )
+        )
+        ts.raw.flush()
+        return self.get_session(ts, session_id)
+
+    def search_sessions(
+        self, ts: TenantSession, *, query: str, limit: int = 30
+    ) -> list[tuple[ChatSessionModel, str]]:
+        like = f"%{query.strip()}%"
+        # Find non-ephemeral sessions matching title or any message content
+        msg_sub = (
+            select(
+                ChatMessageModel.session_id.label("session_id"),
+                func.min(ChatMessageModel.content_md).label("snippet"),
+            )
+            .where(
+                ChatMessageModel.user_id == ts.actor.user_id,
+                ChatMessageModel.content_md.ilike(like),
+            )
+            .group_by(ChatMessageModel.session_id)
+            .subquery()
+        )
+        stmt = (
+            select(ChatSessionModel, msg_sub.c.snippet)
+            .outerjoin(msg_sub, ChatSessionModel.id == msg_sub.c.session_id)
+            .where(
+                ChatSessionModel.user_id == ts.actor.user_id,
+                ChatSessionModel.is_ephemeral.is_(False),
+                or_(
+                    ChatSessionModel.title.ilike(like),
+                    msg_sub.c.session_id.is_not(None),
+                ),
+            )
+            .order_by(ChatSessionModel.updated_at.desc())
+            .limit(limit)
+        )
+        return [(row[0], str(row[1] or row[0].title)) for row in ts.raw.execute(stmt).all()]
+
+    def delete_expired_ephemeral(self, ts: TenantSession, now: datetime) -> int:
+        res = cast(
+            CursorResult[Any],
+            ts.raw.execute(
+                delete(ChatSessionModel).where(
+                    ChatSessionModel.user_id == ts.actor.user_id,
+                    ChatSessionModel.is_ephemeral.is_(True),
+                    ChatSessionModel.ephemeral_lease_until.is_not(None),
+                    ChatSessionModel.ephemeral_lease_until < now,
+                )
+            ),
+        )
+        return int(res.rowcount or 0)
 
     def delete_session(self, ts: TenantSession, row: ChatSessionModel) -> None:
         ts.raw.delete(row)

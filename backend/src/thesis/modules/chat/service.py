@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Literal, cast
 from uuid import UUID
 
@@ -27,6 +28,7 @@ from thesis.core.events import (
     TurnTerminalPayload,
 )
 from thesis.core.storage import DomainError, new_id, utc_now
+from thesis.modules.agent.service import should_use_agent_mode
 from thesis.modules.anchoring.service import AnchoringService
 from thesis.modules.chat.answer import AnswerService
 from thesis.modules.chat.models import (
@@ -52,6 +54,8 @@ from thesis.modules.chat.schemas import (
     SessionDetailResponse,
     SessionDTO,
     SessionListResponse,
+    SessionSearchHitDTO,
+    SessionSearchResponse,
     ToolEventDTO,
     TurnCreatedResponse,
     TurnCreateRequest,
@@ -59,20 +63,28 @@ from thesis.modules.chat.schemas import (
     TurnEvidenceListResponse,
     TurnExecutionContext,
     TurnStatus,
+    UpdateSessionRequest,
     WorkDepth,
 )
 from thesis.modules.chat.scope import ScopeResolver
 from thesis.modules.library.service import LibraryService
+from thesis.modules.notes.schemas import NoteProposalDTO
+from thesis.modules.notes.service import NoteService
+from thesis.modules.projects.service import ProjectService
 from thesis.modules.retrieval.schemas import RetrievalModeActual
+
+EPHEMERAL_LEASE_MINUTES = 10
 
 
 def _to_session_dto(row: ChatSessionModel) -> SessionDTO:
     return SessionDTO(
         id=row.id,
         is_ephemeral=row.is_ephemeral,
+        ephemeral_lease_until=row.ephemeral_lease_until,
         scope_type=cast(ScopeType, row.scope_type),
         doc_id=row.doc_id,
         project_id=row.project_id,
+        origin_anchor_id=row.origin_anchor_id,
         title=row.title,
         title_is_auto=row.title_is_auto,
         model_slot=cast(ChatModelSlot, row.model_slot),
@@ -105,12 +117,16 @@ class ChatService:
         scope_resolver: ScopeResolver,
         answer_service: AnswerService,
         anchoring_service: AnchoringService | None = None,
+        project_service: ProjectService | None = None,
+        note_service: NoteService | None = None,
     ) -> None:
         self._factory = session_factory
         self._library = library_service
         self._scope_resolver = scope_resolver
         self._answer = answer_service
         self._anchoring = anchoring_service
+        self._projects = project_service
+        self._notes = note_service
         self._repo = ChatRepo()
         self._active_turns: dict[UUID, _ActiveTurnState] = {}
 
@@ -127,18 +143,28 @@ class ChatService:
         else:
             if req.project_id is None:
                 raise DomainError("INVALID_SCOPE", "project_id is required for project session")
-            default_title = req.title or "项目对话"
+            if self._projects is not None:
+                proj = self._projects.get_project(actor, req.project_id)
+                default_title = req.title or f"{proj.name[:48]}"
+            else:
+                default_title = req.title or "项目对话"
+
+        if req.origin_anchor_id is not None and self._anchoring is not None:
+            found_anchors = self._anchoring.get_anchors_by_ids(actor, [req.origin_anchor_id])
+            if not found_anchors:
+                raise DomainError("NOT_FOUND", "Origin anchor not found", status_code=404)
 
         now = utc_now()
+        lease_until = now + timedelta(minutes=EPHEMERAL_LEASE_MINUTES) if req.is_ephemeral else None
         row = ChatSessionModel(
             id=new_id(),
             user_id=actor.user_id,
-            is_ephemeral=False,
-            ephemeral_lease_until=None,
+            is_ephemeral=req.is_ephemeral,
+            ephemeral_lease_until=lease_until,
             scope_type=req.scope_type,
             doc_id=req.doc_id if req.scope_type == "document" else None,
             project_id=req.project_id if req.scope_type == "project" else None,
-            origin_anchor_id=None,
+            origin_anchor_id=req.origin_anchor_id,
             title=default_title,
             title_is_auto=req.title is None,
             model_slot=req.model_slot,
@@ -156,14 +182,103 @@ class ChatService:
         actor: Actor,
         *,
         doc_id: UUID | None = None,
+        project_id: UUID | None = None,
         scope_type: ScopeType | None = None,
         limit: int = 50,
     ) -> SessionListResponse:
         with open_tenant_session(self._factory, actor) as ts:
             rows = self._repo.list_sessions(
-                ts, doc_id=doc_id, scope_type=scope_type, limit=max(1, min(limit, 100))
+                ts,
+                doc_id=doc_id,
+                project_id=project_id,
+                scope_type=scope_type,
+                limit=max(1, min(limit, 100)),
             )
             return SessionListResponse(items=[_to_session_dto(r) for r in rows])
+
+    def update_session(
+        self, actor: Actor, session_id: UUID, req: UpdateSessionRequest
+    ) -> SessionDTO:
+        """Rename, switch model_slot/work_depth, or re-scope session preserving turn history."""
+        if req.scope_type == "document":
+            if req.doc_id is None:
+                raise DomainError("INVALID_SCOPE", "doc_id is required for document scope", 400)
+            self._library.get_document(actor, req.doc_id)
+        elif req.scope_type == "project":
+            if req.project_id is None:
+                raise DomainError("INVALID_SCOPE", "project_id is required for project scope", 400)
+            if self._projects is not None:
+                self._projects.get_project(actor, req.project_id)
+
+        now = utc_now()
+        with open_tenant_session(self._factory, actor) as ts:
+            sess = self._repo.get_session(ts, session_id)
+            if sess is None:
+                raise DomainError("NOT_FOUND", "Chat session not found", status_code=404)
+            if req.title is not None:
+                sess.title = req.title.strip()
+                sess.title_is_auto = False
+            if req.model_slot is not None:
+                sess.model_slot = req.model_slot
+            if req.work_depth is not None:
+                sess.work_depth = req.work_depth
+            if req.scope_type is not None:
+                sess.scope_type = req.scope_type
+                if req.scope_type == "document":
+                    sess.doc_id = req.doc_id
+                    sess.project_id = None
+                elif req.scope_type == "project":
+                    sess.doc_id = None
+                    sess.project_id = req.project_id
+                else:
+                    sess.doc_id = None
+                    sess.project_id = None
+            sess.revision += 1
+            sess.updated_at = now
+            ts.raw.flush()
+            return _to_session_dto(sess)
+
+    def heartbeat_ephemeral(self, actor: Actor, session_id: UUID) -> SessionDTO:
+        """Renew Quick Chat ephemeral lease by 10 minutes (Architecture §5.6)."""
+        now = utc_now()
+        with open_tenant_session(self._factory, actor) as ts:
+            sess = self._repo.get_session(ts, session_id)
+            if sess is None:
+                raise DomainError("NOT_FOUND", "Chat session not found", status_code=404)
+            if sess.is_ephemeral:
+                sess.ephemeral_lease_until = now + timedelta(minutes=EPHEMERAL_LEASE_MINUTES)
+                sess.updated_at = now
+                ts.raw.flush()
+            return _to_session_dto(sess)
+
+    def promote_ephemeral(self, actor: Actor, session_id: UUID) -> SessionDTO:
+        """Atomic idempotent promotion of Quick Chat to full Chat (Architecture §5.6, V07)."""
+        now = utc_now()
+        with open_tenant_session(self._factory, actor) as ts:
+            sess = self._repo.promote_session_atomic(ts, session_id, now)
+            if sess is None:
+                raise DomainError("NOT_FOUND", "Chat session not found", status_code=404)
+            return _to_session_dto(sess)
+
+    def search_sessions(self, actor: Actor, *, q: str, limit: int = 30) -> SessionSearchResponse:
+        query = q.strip()
+        if not query:
+            return SessionSearchResponse(items=[])
+        with open_tenant_session(self._factory, actor) as ts:
+            hits = self._repo.search_sessions(ts, query=query, limit=max(1, min(limit, 100)))
+            return SessionSearchResponse(
+                items=[
+                    SessionSearchHitDTO(
+                        session=_to_session_dto(s),
+                        matched_snippet=snippet[:240],
+                    )
+                    for s, snippet in hits
+                ]
+            )
+
+    def gc_expired_ephemeral(self, actor: Actor) -> int:
+        with open_tenant_session(self._factory, actor) as ts:
+            return self._repo.delete_expired_ephemeral(ts, utc_now())
 
     def get_session_detail(self, actor: Actor, session_id: UUID) -> SessionDetailResponse:
         with open_tenant_session(self._factory, actor) as ts:
@@ -201,6 +316,9 @@ class ChatService:
         for t in turns:
             ev_rows = ev_by_turn.get(t.id, [])
             ev_lookup_by_turn[t.id] = {e.ref_number: e for e in ev_rows}
+            proposals: list[NoteProposalDTO] = (
+                self._notes.list_proposals_for_turn(actor, t.id) if self._notes is not None else []
+            )
             turn_dtos.append(
                 ChatTurnSummaryDTO(
                     id=t.id,
@@ -243,6 +361,7 @@ class ChatService:
                         )
                         for e in ev_rows
                     ],
+                    note_proposals=proposals,
                     created_at=t.created_at,
                     finished_at=t.finished_at,
                 )
@@ -343,8 +462,9 @@ class ChatService:
             sess = self._repo.get_session(ts, session_id)
             if sess is None:
                 raise DomainError("NOT_FOUND", "Chat session not found", status_code=404)
-            scope_type = sess.scope_type
+            scope_type = cast(ScopeType, sess.scope_type)
             session_doc_id = sess.doc_id
+            session_project_id = sess.project_id
             default_slot = cast(ChatModelSlot, sess.model_slot)
             default_depth = cast(WorkDepth, sess.work_depth)
 
@@ -353,6 +473,7 @@ class ChatService:
             actor,
             scope_type=scope_type,
             session_doc_id=session_doc_id,
+            session_project_id=session_project_id,
             requested_doc_ids=req.doc_ids,
             retrieval_method=req.retrieval_method,
         )
@@ -385,6 +506,13 @@ class ChatService:
         user_msg_id = new_id()
         model_slot = req.model_slot or default_slot
         work_depth = req.work_depth or default_depth
+        use_agent = should_use_agent_mode(
+            work_depth=work_depth,
+            scope_doc_count=len(resolved.scope.allowed_doc_ids),
+            question=req.question.strip(),
+            recommend_grant=req.library_recommend_grant,
+        )
+        answer_mode: Literal["agent", "fixed_rag"] = "agent" if use_agent else "fixed_rag"
 
         with open_tenant_session(self._factory, actor) as ts:
             sess = self._repo.get_session(ts, session_id)
@@ -401,14 +529,14 @@ class ChatService:
                     session_id=session_id,
                     seq=t_seq,
                     status="running",
-                    answer_mode="fixed_rag",
+                    answer_mode=answer_mode,
                     work_depth=work_depth,
                     model_slot=model_slot,
                     model_used=None,
                     retrieval_mode_actual=None,
                     allowed_doc_ids=resolved.scope.allowed_doc_ids,
                     scope_hash=resolved.scope_hash,
-                    library_recommend_grant=False,
+                    library_recommend_grant=req.library_recommend_grant,
                     viewport_json=req.viewport,
                     honesty_flags_json={},
                     usage_json={},
@@ -466,6 +594,12 @@ class ChatService:
             question=req.question.strip(),
             scope=resolved.scope,
             model_slot=model_slot,
+            scope_type=scope_type,
+            session_doc_id=session_doc_id,
+            session_project_id=session_project_id,
+            work_depth=work_depth,
+            recommend_grant=req.library_recommend_grant,
+            viewport_json=req.viewport,
             retrieval_method=req.retrieval_method,
             top_k=req.top_k,
             expansion="live",
@@ -496,9 +630,16 @@ class ChatService:
                 state.notify.notify_all()
 
         try:
-            res = await self._answer.run_fixed_rag(
+            use_agent = should_use_agent_mode(
+                work_depth=state.ctx.work_depth,
+                scope_doc_count=len(state.ctx.scope.allowed_doc_ids),
+                question=state.ctx.question,
+                recommend_grant=state.ctx.recommend_grant,
+            )
+            res = await self._answer.run(
                 actor,
                 state.ctx,
+                mode="agent" if use_agent else "fixed_rag",
                 on_event=record_event,
                 cancel_event=state.cancel,
                 purpose="chat_answer",

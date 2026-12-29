@@ -121,3 +121,69 @@ class PromptAssembler:
             messages=tuple(messages),
             temperature=temperature,
         )
+
+    def build_agent_prompt(
+        self,
+        *,
+        system_prompt: str,
+        question: str,
+        allowed_doc_ids: set[UUID] | frozenset[UUID],
+        allowed_doc_titles: list[tuple[UUID, str]],
+        history: tuple[HistoricalTurnRecord, ...],
+        selected_anchor_quotes: tuple[tuple[UUID, str], ...] = (),
+        step_messages: tuple[ModelPromptMessage, ...] = (),
+        tools: tuple[dict[str, object], ...] = (),
+        temperature: float = 0.0,
+    ) -> ModelPromptRequest:
+        """Build an Agent step ModelPromptRequest with strict I6 turn-level subset masking."""
+        allowed_set = frozenset(allowed_doc_ids)
+        messages: list[ModelPromptMessage] = [
+            ModelPromptMessage(role="system", content=system_prompt)
+        ]
+
+        recent_history = history[-self._max_history_turns :] if history else ()
+        for turn in recent_history:
+            sources_ok = (
+                turn.allowed_doc_ids.issubset(allowed_set)
+                and turn.evidence_doc_ids.issubset(allowed_set)
+                and turn.tool_source_doc_ids.issubset(allowed_set)
+                and turn.anchor_doc_ids.issubset(allowed_set)
+            )
+            if sources_ok:
+                user_text = turn.user_question
+                if turn.anchor_quotes:
+                    in_scope_quotes = [q for did, q in turn.anchor_quotes if did in allowed_set]
+                    if in_scope_quotes:
+                        user_text = f"{user_text}\n[附带选区] " + " | ".join(in_scope_quotes)
+                messages.append(ModelPromptMessage(role="user", content=user_text))
+                messages.append(
+                    ModelPromptMessage(
+                        role="assistant",
+                        content=rewrite_historical_citations(turn.assistant_answer),
+                    )
+                )
+            else:
+                messages.append(ModelPromptMessage(role="user", content=turn.user_question))
+                messages.append(
+                    ModelPromptMessage(role="assistant", content=OUT_OF_SCOPE_PLACEHOLDER)
+                )
+
+        doc_list_lines = "\n".join(f"- {did}: {title}" for did, title in allowed_doc_titles)
+        in_scope_sel = [q for did, q in selected_anchor_quotes if did in allowed_set and q.strip()]
+        sel_block = ""
+        if in_scope_sel:
+            sel_lines = "\n".join(f"- {q.strip()}" for q in in_scope_sel)
+            sel_block = f"\n\n【用户划选的重点段落】\n{sel_lines}"
+
+        user_msg = (
+            f"【本轮授权文献列表】\n{doc_list_lines}{sel_block}\n\n【用户问题】\n{question.strip()}"
+        )
+        messages.append(ModelPromptMessage(role="user", content=user_msg))
+        messages.extend(step_messages)
+
+        return ModelPromptRequest(
+            purpose="agent_step",
+            messages=tuple(messages),
+            temperature=temperature,
+            tools=tools,
+        )

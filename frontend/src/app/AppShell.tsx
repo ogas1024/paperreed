@@ -30,7 +30,7 @@ export function AppShell({ auth, children }: AppShellProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [tasksOpen, setTasksOpen] = useState(false);
-  const { tabs, closeTab } = useWorkspaceStore();
+  const { tabs, closeTab, quickChats, removeQuickChatsByDoc } = useWorkspaceStore();
 
   async function handleLogout() {
     try {
@@ -78,6 +78,15 @@ export function AppShell({ auth, children }: AppShellProps) {
                 <button
                   type="button"
                   onClick={() => {
+                    if (tab.tabId.startsWith("reader:")) {
+                      const readerDocId = tab.tabId.slice("reader:".length);
+                      for (const qc of quickChats.filter((w) => w.docId === readerDocId)) {
+                        void apiClient.DELETE("/api/v1/sessions/{session_id}", {
+                          params: { path: { session_id: qc.sessionId } },
+                        });
+                      }
+                      removeQuickChatsByDoc(readerDocId);
+                    }
                     closeTab(tab.tabId);
                     if (active) void navigate("/library");
                   }}

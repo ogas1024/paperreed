@@ -10,6 +10,7 @@ from thesis.core.config import Settings
 from thesis.core.db import build_engine, build_session_factory
 from thesis.core.model_gateway import HttpModelGateway, ModelGatewayProtocol
 from thesis.core.storage import TenantStorage
+from thesis.modules.agent.service import AgentService
 from thesis.modules.anchoring.resolver import ResolvableBlock
 from thesis.modules.anchoring.service import AnchoringService
 from thesis.modules.chat.answer import AnswerService
@@ -21,6 +22,7 @@ from thesis.modules.indexing.service import IndexService
 from thesis.modules.library.service import IngestionService, LibraryService
 from thesis.modules.notes.service import NoteService, SummaryService
 from thesis.modules.parsing.service import ParsingService
+from thesis.modules.projects.service import ProjectService
 from thesis.modules.retrieval.service import RetrievalService
 from thesis.modules.tasks.service import TaskService
 
@@ -37,9 +39,11 @@ class ServiceContainer:
     anchoring: AnchoringService
     ingestion: IngestionService
     library: LibraryService
+    projects: ProjectService
     parsing: ParsingService
     indexing: IndexService
     retrieval: RetrievalService
+    agent: AgentService
     answer: AnswerService
     chat: ChatService
     summary: SummaryService
@@ -96,6 +100,12 @@ def build_container(
         storage=storage,
         identity_service=identity,
     )
+    projects = ProjectService(
+        session_factory=session_factory,
+        storage=storage,
+        identity_service=identity,
+        library_service=library,
+    )
     anchoring = AnchoringService(
         session_factory=session_factory,
         storage=storage,
@@ -144,18 +154,7 @@ def build_container(
         identity_service=identity,
         library_service=library,
         index_service=indexing,
-    )
-    answer = AnswerService(
-        identity_service=identity,
-        retrieval_service=retrieval,
-        model_gateway=gateway,
-    )
-    chat = ChatService(
-        session_factory=session_factory,
-        library_service=library,
-        scope_resolver=scope_resolver,
-        answer_service=answer,
-        anchoring_service=anchoring,
+        project_service=projects,
     )
     summary = SummaryService(
         session_factory=session_factory,
@@ -171,6 +170,32 @@ def build_container(
         storage=storage,
         identity_service=identity,
         library_service=library,
+    )
+    agent = AgentService(
+        identity_service=identity,
+        retrieval_service=retrieval,
+        library_service=library,
+        parsing_service=parsing,
+        anchoring_service=anchoring,
+        note_service=notes,
+        summary_service=summary,
+        project_service=projects,
+        model_gateway=gateway,
+    )
+    answer = AnswerService(
+        identity_service=identity,
+        retrieval_service=retrieval,
+        model_gateway=gateway,
+        agent_service=agent,
+    )
+    chat = ChatService(
+        session_factory=session_factory,
+        library_service=library,
+        scope_resolver=scope_resolver,
+        answer_service=answer,
+        anchoring_service=anchoring,
+        project_service=projects,
+        note_service=notes,
     )
     evaluation = EvaluationService(
         session_factory=session_factory,
@@ -195,9 +220,11 @@ def build_container(
         anchoring=anchoring,
         ingestion=ingestion,
         library=library,
+        projects=projects,
         parsing=parsing,
         indexing=indexing,
         retrieval=retrieval,
+        agent=agent,
         answer=answer,
         chat=chat,
         summary=summary,

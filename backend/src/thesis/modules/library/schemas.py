@@ -70,6 +70,8 @@ class DocumentDTO(StrictDTO):
     index_status: IndexStatusDTO
     status_detail: dict[str, Any] = Field(default_factory=dict)
     pdf_url: str | None = None
+    folder_ids: list[UUID] = Field(default_factory=list[UUID])
+    tag_ids: list[UUID] = Field(default_factory=list[UUID])
     revision: int
     created_at: datetime
     updated_at: datetime
@@ -151,3 +153,97 @@ class DocumentFileInfo:
     active_revision_id: UUID | None
     title: str = ""
     arxiv_id: str | None = None
+
+
+# --- Organization, Lifecycle & Citation Export (Slice 4) ---
+
+LifecycleOp = Literal["archive", "unarchive", "trash", "restore"]
+CitationFormat = Literal["bibtex", "citation_key", "latex_cite", "gbt7714", "ieee"]
+LibrarySearchScope = Literal[
+    "all", "metadata", "fulltext", "summary", "notes", "annotations", "sessions"
+]
+
+
+class FolderCreateRequest(StrictDTO):
+    name: str = Field(min_length=1, max_length=120)
+    parent_id: UUID | None = None
+    sort_order: int = 0
+
+
+class FolderUpdateRequest(StrictDTO):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    sort_order: int | None = None
+
+
+class FolderMoveRequest(StrictDTO):
+    parent_id: UUID | None = None
+
+
+class FolderDTO(StrictDTO):
+    id: UUID
+    parent_id: UUID | None = None
+    name: str
+    sort_order: int
+    document_count: int = 0
+    created_at: datetime
+
+
+class FolderListResponse(StrictDTO):
+    items: list[FolderDTO]
+
+
+class TagCreateRequest(StrictDTO):
+    name: str = Field(min_length=1, max_length=64)
+    color: str = Field(default="slate", min_length=1, max_length=32)
+
+
+class TagDTO(StrictDTO):
+    id: UUID
+    name: str
+    color: str
+    document_count: int = 0
+    created_at: datetime
+
+
+class TagListResponse(StrictDTO):
+    items: list[TagDTO]
+
+
+class DocumentFoldersPutRequest(StrictDTO):
+    folder_ids: list[UUID] = Field(default_factory=list[UUID], max_length=100)
+
+
+class DocumentTagsPutRequest(StrictDTO):
+    tag_ids: list[UUID] = Field(default_factory=list[UUID], max_length=100)
+
+
+class DocumentLifecycleRequest(StrictDTO):
+    op: LifecycleOp
+
+
+class DeleteImpactResponse(StrictDTO):
+    doc_id: UUID
+    title: str
+    note_count: int
+    annotation_count: int
+    session_count: int
+    project_count: int
+    project_names: list[str] = Field(default_factory=list)
+    impact_token: str
+
+
+class PurgeDocumentResponse(StrictDTO):
+    doc_id: UUID
+    purged: bool = True
+
+
+class CitationExportRequest(StrictDTO):
+    doc_ids: list[UUID] | None = Field(default=None, max_length=500)
+    project_id: UUID | None = None
+    format: CitationFormat = "bibtex"
+
+
+class CitationExportResponse(StrictDTO):
+    format: CitationFormat
+    count: int
+    content: str

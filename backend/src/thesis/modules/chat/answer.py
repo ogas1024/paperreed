@@ -4,7 +4,7 @@ import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 from uuid import UUID
 
 from thesis.core.db import Actor
@@ -76,8 +76,32 @@ class FixedRagAnswerResult:
     error_message: str | None = None
 
 
+class _AgentRunnerProtocol(Protocol):
+    async def run_agent(
+        self,
+        actor: Actor,
+        *,
+        turn_id: UUID,
+        session_id: UUID,
+        scope_type: Literal["document", "project", "library"],
+        session_doc_id: UUID | None,
+        session_project_id: UUID | None,
+        scope: Any,
+        question: str,
+        model_slot: Literal["fast_llm", "reasoning_llm"],
+        retrieval_method: Literal["bm25", "vector", "hybrid"] = "hybrid",
+        allow_degrade: bool = True,
+        recommend_grant: bool = False,
+        history: tuple[Any, ...] = (),
+        selected_anchor_quotes: tuple[tuple[UUID, str], ...] = (),
+        viewport_json: dict[str, Any] | None = None,
+        on_event: EventCallback | None = None,
+        cancel_event: asyncio.Event | None = None,
+    ) -> Any: ...
+
+
 class AnswerService:
-    """Shared Fixed-RAG execution kernel called identically by ChatService and EXP-001 CLI (I10)."""
+    """Shared Fixed-RAG & Agent kernel for ChatService and EXP-001 CLI (I10)."""
 
     def __init__(
         self,
@@ -86,11 +110,82 @@ class AnswerService:
         retrieval_service: RetrievalService,
         model_gateway: ModelGatewayProtocol,
         prompt_assembler: PromptAssembler | None = None,
+        agent_service: _AgentRunnerProtocol | None = None,
     ) -> None:
         self._identity = identity_service
         self._retrieval = retrieval_service
         self._gateway = model_gateway
         self._assembler = prompt_assembler or PromptAssembler()
+        self._agent = agent_service
+
+    def set_agent_service(self, agent_service: _AgentRunnerProtocol) -> None:
+        self._agent = agent_service
+
+    async def run(
+        self,
+        actor: Actor,
+        ctx: TurnExecutionContext,
+        *,
+        mode: Literal["fixed_rag", "agent"] = "fixed_rag",
+        on_event: EventCallback | None = None,
+        cancel_event: asyncio.Event | None = None,
+        purpose: Literal["chat_answer", "eval_answer"] = "chat_answer",
+        stream: bool = True,
+    ) -> FixedRagAnswerResult:
+        if mode == "agent" and self._agent is not None:
+            agent_res = await self._agent.run_agent(
+                actor,
+                turn_id=ctx.turn_id,
+                session_id=ctx.session_id,
+                scope_type=ctx.scope_type,
+                session_doc_id=ctx.session_doc_id,
+                session_project_id=ctx.session_project_id,
+                scope=ctx.scope,
+                question=ctx.question,
+                model_slot=ctx.model_slot,
+                retrieval_method=ctx.retrieval_method,
+                allow_degrade=ctx.allow_degrade,
+                recommend_grant=ctx.recommend_grant,
+                history=ctx.history,
+                selected_anchor_quotes=ctx.selected_anchor_quotes,
+                viewport_json=ctx.viewport_json,
+                on_event=on_event,
+                cancel_event=cancel_event,
+            )
+            return FixedRagAnswerResult(
+                status=agent_res.status,
+                answer_md=agent_res.answer_md,
+                model_used=agent_res.model_used,
+                retrieval_mode_actual=agent_res.retrieval_mode_actual,
+                retrieval=None,
+                evidence=list(agent_res.evidence),
+                validation=agent_res.validation,
+                tool_calls=[
+                    ToolCallRecord(
+                        seq=tc.seq,
+                        tool_name=tc.tool_name,
+                        args=tc.args,
+                        result_digest=tc.result_digest,
+                        source_doc_ids=tc.source_doc_ids,
+                        status=tc.status,
+                        duration_ms=tc.duration_ms,
+                    )
+                    for tc in agent_res.tool_calls
+                ],
+                honesty_flags=dict(agent_res.honesty_flags),
+                usage=dict(agent_res.usage),
+                raw_model_response=dict(agent_res.raw_model_response),
+                error_code=agent_res.error_code,
+                error_message=agent_res.error_message,
+            )
+        return await self.run_fixed_rag(
+            actor,
+            ctx,
+            on_event=on_event,
+            cancel_event=cancel_event,
+            purpose=purpose,
+            stream=stream,
+        )
 
     def _resolve_llm(
         self, actor: Actor, preferred_slot: Literal["fast_llm", "reasoning_llm"]

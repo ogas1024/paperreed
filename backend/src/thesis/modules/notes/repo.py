@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import select, text
 
 from thesis.core.db import TenantSession
-from thesis.modules.notes.models import AiSummaryModel, MarkdownNoteModel
+from thesis.modules.notes.models import AiSummaryModel, MarkdownNoteModel, NoteProposalModel
 
 
 class NotesRepo:
@@ -63,9 +63,47 @@ class NotesRepo:
         ts.raw.flush()
 
     def get_project_storage_slug(self, ts: TenantSession, project_id: UUID) -> str | None:
-        """Minimal lookup for project storage_slug until ProjectService arrives in Slice 4."""
+        """Minimal lookup for project storage_slug."""
         row = ts.raw.execute(
             text("SELECT storage_slug FROM projects WHERE user_id = :uid AND id = :pid"),
             {"uid": ts.actor.user_id, "pid": project_id},
         ).first()
         return str(row[0]) if row is not None else None
+
+    # --- Note Proposals ---
+
+    def create_proposal(self, ts: TenantSession, row: NoteProposalModel) -> NoteProposalModel:
+        ts.raw.add(row)
+        ts.raw.flush()
+        return row
+
+    def get_proposal(self, ts: TenantSession, proposal_id: UUID) -> NoteProposalModel | None:
+        stmt = select(NoteProposalModel).where(
+            NoteProposalModel.user_id == ts.actor.user_id,
+            NoteProposalModel.id == proposal_id,
+        )
+        return ts.raw.execute(stmt).scalar_one_or_none()
+
+    def get_proposal_for_update(
+        self, ts: TenantSession, proposal_id: UUID
+    ) -> NoteProposalModel | None:
+        stmt = (
+            select(NoteProposalModel)
+            .where(
+                NoteProposalModel.user_id == ts.actor.user_id,
+                NoteProposalModel.id == proposal_id,
+            )
+            .with_for_update()
+        )
+        return ts.raw.execute(stmt).scalar_one_or_none()
+
+    def list_proposals_for_turn(self, ts: TenantSession, turn_id: UUID) -> list[NoteProposalModel]:
+        stmt = (
+            select(NoteProposalModel)
+            .where(
+                NoteProposalModel.user_id == ts.actor.user_id,
+                NoteProposalModel.turn_id == turn_id,
+            )
+            .order_by(NoteProposalModel.created_at.asc())
+        )
+        return list(ts.raw.execute(stmt).scalars().all())

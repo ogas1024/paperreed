@@ -113,3 +113,30 @@ class NoteWriteRequest(StrictDTO):
 
 class NoteRenameRequest(StrictDTO):
     title: str = Field(min_length=1, max_length=200)
+
+
+# --- Note Proposals (NTE-001 / V11②) ---
+
+ProposalWriteMode = Literal["create_new", "append"]
+ProposalStatus = Literal["pending", "applying", "applied", "rejected", "expired"]
+
+
+class NoteProposalDTO(StrictDTO):
+    id: UUID
+    turn_id: UUID
+    target_note_id: UUID | None = None
+    scope_type: NoteScopeType
+    doc_id: UUID | None = None
+    project_id: UUID | None = None
+    write_mode: ProposalWriteMode
+    proposed_title: str
+    draft_md: str
+    status: ProposalStatus
+    expires_at: datetime
+    resolved_at: datetime | None = None
+    created_at: datetime
+
+
+class NoteProposalApplyResponse(StrictDTO):
+    proposal: NoteProposalDTO
+    note: NoteContentDTO

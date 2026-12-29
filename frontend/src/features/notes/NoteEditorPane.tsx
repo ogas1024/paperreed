@@ -20,7 +20,9 @@ import { Badge, Button, Input } from "@/shared/ui";
 type EditorMode = "source" | "split" | "preview";
 
 interface NoteEditorPaneProps {
+  scopeType?: "document" | "project";
   docId?: string;
+  projectId?: string;
   initialNoteId?: string;
   compact?: boolean;
   /** Optional text excerpt pushed from Reader selection toolbar to append into the active note. */
@@ -29,7 +31,9 @@ interface NoteEditorPaneProps {
 }
 
 export function NoteEditorPane({
+  scopeType = "document",
   docId,
+  projectId,
   initialNoteId,
   compact = false,
   pendingExcerpt,
@@ -54,13 +58,18 @@ export function NoteEditorPane({
     }
   }, [initialNoteId]);
 
+  const scopeId = scopeType === "project" ? projectId : docId;
+
   const listQuery = useQuery({
-    queryKey: ["notes", "doc", docId],
-    enabled: Boolean(docId),
+    queryKey: ["notes", scopeType, scopeId],
+    enabled: Boolean(scopeId),
     queryFn: async () => {
-      if (!docId) return [];
+      if (!scopeId) return [];
       const { data, error } = await apiClient.GET("/api/v1/notes", {
-        params: { query: { doc_id: docId } },
+        params: {
+          query:
+            scopeType === "project" ? { project_id: projectId } : { doc_id: docId },
+        },
       });
       if (error || !data) return [];
       return data.items;
@@ -109,13 +118,14 @@ export function NoteEditorPane({
 
   const createMutation = useMutation({
     mutationFn: async (title: string) => {
-      if (!docId) throw new Error("缺少 docId");
+      if (!scopeId) throw new Error("缺少归属 ID");
       const { data, error } = await apiClient.POST("/api/v1/notes", {
         body: {
-          scope_type: "document",
-          doc_id: docId,
-          title: title.trim() || "阅读笔记",
-          body_md: `# ${title.trim() || "阅读笔记"}\n\n`,
+          scope_type: scopeType,
+          doc_id: scopeType === "document" ? docId : undefined,
+          project_id: scopeType === "project" ? projectId : undefined,
+          title: title.trim() || (scopeType === "project" ? "项目笔记" : "阅读笔记"),
+          body_md: `# ${title.trim() || (scopeType === "project" ? "项目笔记" : "阅读笔记")}\n\n`,
         },
       });
       if (error || !data) throw new Error("新建笔记失败");
@@ -129,7 +139,7 @@ export function NoteEditorPane({
       setEtag(created.etag);
       setDirty(false);
       setStatusMsg("已创建磁盘 .md 笔记");
-      void queryClient.invalidateQueries({ queryKey: ["notes", "doc", docId] });
+      void queryClient.invalidateQueries({ queryKey: ["notes", scopeType, scopeId] });
     },
   });
 

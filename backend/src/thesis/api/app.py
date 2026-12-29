@@ -19,6 +19,7 @@ from thesis.api.routers.indexing import router as indexing_router
 from thesis.api.routers.library import router as library_router
 from thesis.api.routers.notes import router as notes_router
 from thesis.api.routers.parsing import router as parsing_router
+from thesis.api.routers.projects import router as projects_router
 from thesis.api.routers.tasks import router as tasks_router
 from thesis.api.schemas import ErrorResponse, HealthResponse, TurnEvent
 from thesis.core.config import Settings, get_settings
@@ -114,6 +115,7 @@ def create_app(
     app.include_router(indexing_router)
     app.include_router(anchoring_router)
     app.include_router(notes_router)
+    app.include_router(projects_router)
     app.include_router(chat_router)
     app.include_router(tasks_router)
 

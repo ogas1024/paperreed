@@ -14,6 +14,8 @@ from thesis.modules.notes.schemas import (
     NoteContentDTO,
     NoteCreateRequest,
     NoteListResponse,
+    NoteProposalApplyResponse,
+    NoteProposalDTO,
     NoteRenameRequest,
     NoteSummaryDTO,
     NoteWriteRequest,
@@ -189,3 +191,32 @@ def export_note(
         media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": disp, "Cache-Control": "no-store"},
     )
+
+
+# --- Note Proposals (NTE-001 / V11②) ---
+
+
+@router.post(
+    "/note-proposals/{proposal_id}/apply",
+    response_model=NoteProposalApplyResponse,
+    tags=["notes"],
+)
+def apply_note_proposal(
+    proposal_id: UUID,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> NoteProposalApplyResponse:
+    return container.notes.apply_proposal(actor, proposal_id)
+
+
+@router.post(
+    "/note-proposals/{proposal_id}/reject",
+    response_model=NoteProposalDTO,
+    tags=["notes"],
+)
+def reject_note_proposal(
+    proposal_id: UUID,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> NoteProposalDTO:
+    return container.notes.reject_proposal(actor, proposal_id)

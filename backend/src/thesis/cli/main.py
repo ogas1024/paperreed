@@ -133,13 +133,13 @@ def eval_freeze(
 def eval_run(
     config: Path = typer.Option(..., "--config", help="Path to dev.toml or test-locked.toml."),
     layer: str = typer.Option(
-        "retrieval", "--layer", help="Evaluation layer: retrieval | fixed_rag | all."
+        "retrieval", "--layer", help="Evaluation layer: retrieval | fixed_rag | agent | all."
     ),
     run_id: str | None = typer.Option(None, "--run-id", help="Optional explicit run ID."),
     base_dir: Path | None = typer.Option(None, "--base-dir", help="Repo root base directory."),
 ) -> None:
-    """Run EXP-001 Layer 1 (pure retrieval) and/or Layer 2 (fixed RAG) on a frozen snapshot."""
-    if layer not in ("retrieval", "fixed_rag", "all"):
+    """Run EXP-001 Layer 1 (retrieval), Layer 2 (fixed RAG), and/or Layer 3 (agent)."""
+    if layer not in ("retrieval", "fixed_rag", "agent", "all"):
         typer.echo(f"Invalid --layer: {layer}", err=True)
         raise typer.Exit(code=2)
     layer_lit: EvalLayer = layer

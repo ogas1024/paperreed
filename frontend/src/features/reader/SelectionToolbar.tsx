@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Copy, FilePlus2, Highlighter, MessageSquarePlus, StickyNote, X } from "lucide-react";
+import {
+  Copy,
+  FilePlus2,
+  Highlighter,
+  MessageCircle,
+  MessageSquarePlus,
+  StickyNote,
+  X,
+} from "lucide-react";
 import { Button } from "@/shared/ui";
 
 export interface SelectionDraft {
@@ -23,6 +31,7 @@ interface SelectionToolbarProps {
   onCopy: () => void;
   onHighlight: () => void;
   onAddAnnotation: (commentMd: string, color: "amber" | "blue" | "green" | "rose" | "purple") => void;
+  onQuickChat?: () => void;
   onQuoteToChat: () => void;
   onExcerptToNote: () => void;
   onDismiss: () => void;
@@ -34,6 +43,7 @@ export function SelectionToolbar({
   onCopy,
   onHighlight,
   onAddAnnotation,
+  onQuickChat,
   onQuoteToChat,
   onExcerptToNote,
   onDismiss,
@@ -84,6 +94,19 @@ export function SelectionToolbar({
           <StickyNote className="size-3.5 text-primary" />
           添加批注
         </Button>
+        {onQuickChat && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-[12px]"
+            disabled={busy}
+            onClick={onQuickChat}
+            title="打开可拖动钉住的 Quick Chat 浮窗"
+          >
+            <MessageCircle className="size-3.5 text-primary" />
+            Quick Chat
+          </Button>
+        )}
         <Button
           size="sm"
           variant="ghost"

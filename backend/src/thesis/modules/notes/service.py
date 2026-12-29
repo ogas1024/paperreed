@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+from datetime import timedelta
 from typing import Any, Literal, cast
 from uuid import UUID
 
@@ -22,17 +23,21 @@ from thesis.modules.anchoring.schemas import AnchorCreateRequest
 from thesis.modules.anchoring.service import AnchoringService
 from thesis.modules.identity.service import IdentityService
 from thesis.modules.library.service import LibraryService
-from thesis.modules.notes.models import AiSummaryModel, MarkdownNoteModel
+from thesis.modules.notes.models import AiSummaryModel, MarkdownNoteModel, NoteProposalModel
 from thesis.modules.notes.repo import NotesRepo
 from thesis.modules.notes.schemas import (
     DocumentSummaryDTO,
     NoteContentDTO,
     NoteCreateRequest,
     NoteListResponse,
+    NoteProposalApplyResponse,
+    NoteProposalDTO,
     NoteRenameRequest,
     NoteScopeType,
     NoteSummaryDTO,
     NoteWriteRequest,
+    ProposalStatus,
+    ProposalWriteMode,
     SummaryCitationDTO,
     SummaryRegenerateRequest,
     SummaryRegenerateResponse,
@@ -826,3 +831,220 @@ class NoteService:
         dto = self.read(actor, note_id)
         fname = f"{sanitize_filename_prefix(dto.title, max_bytes=60)}.md"
         return fname, dto.body_md
+
+    # --- Note Proposals (NTE-001 / V11②, Architecture §5.7) ---
+
+    @staticmethod
+    def _to_proposal_dto(row: NoteProposalModel) -> NoteProposalDTO:
+        return NoteProposalDTO(
+            id=row.id,
+            turn_id=row.turn_id,
+            target_note_id=row.target_note_id,
+            scope_type=cast(NoteScopeType, row.scope_type),
+            doc_id=row.doc_id,
+            project_id=row.project_id,
+            write_mode=cast(ProposalWriteMode, row.write_mode),
+            proposed_title=row.proposed_title,
+            draft_md=row.draft_md,
+            status=cast(ProposalStatus, row.status),
+            expires_at=row.expires_at,
+            resolved_at=row.resolved_at,
+            created_at=row.created_at,
+        )
+
+    def create_proposal(
+        self,
+        actor: Actor,
+        *,
+        turn_id: UUID,
+        scope_type: NoteScopeType,
+        doc_id: UUID | None,
+        project_id: UUID | None,
+        target_note_id: UUID | None,
+        write_mode: ProposalWriteMode,
+        proposed_title: str,
+        draft_md: str,
+    ) -> NoteProposalDTO:
+        """Persist a pending note proposal with ZERO disk side effects."""
+        # Validate target scope / note ownership upfront
+        if target_note_id is not None:
+            with open_tenant_session(self._factory, actor) as ts:
+                target = self._repo.get_note(ts, target_note_id)
+                if target is None:
+                    raise DomainError("NOT_FOUND", "Target note not found", status_code=404)
+                scope_type = cast(NoteScopeType, target.scope_type)
+                doc_id = target.doc_id
+                project_id = target.project_id
+        else:
+            self._note_dir_rel(actor, scope_type, doc_id, project_id)
+
+        now = utc_now()
+        row = NoteProposalModel(
+            id=new_id(),
+            user_id=actor.user_id,
+            turn_id=turn_id,
+            target_note_id=target_note_id,
+            scope_type=scope_type,
+            doc_id=doc_id if scope_type == "document" else None,
+            project_id=project_id if scope_type == "project" else None,
+            write_mode=write_mode,
+            proposed_title=proposed_title.strip() or "AI 整理笔记",
+            draft_md=draft_md,
+            status="pending",
+            expected_result_sha256=None,
+            expires_at=now + timedelta(hours=24),
+            resolved_at=None,
+            created_at=now,
+        )
+        with open_tenant_session(self._factory, actor) as ts:
+            self._repo.create_proposal(ts, row)
+            return self._to_proposal_dto(row)
+
+    def list_proposals_for_turn(self, actor: Actor, turn_id: UUID) -> list[NoteProposalDTO]:
+        with open_tenant_session(self._factory, actor) as ts:
+            rows = self._repo.list_proposals_for_turn(ts, turn_id)
+            return [self._to_proposal_dto(r) for r in rows]
+
+    def apply_proposal(self, actor: Actor, proposal_id: UUID) -> NoteProposalApplyResponse:
+        """Idempotent confirmation write of a note proposal (Architecture §5.7)."""
+        now = utc_now()
+        storage_dir = self._identity.get_user_storage_dir(actor.user_id)
+
+        with open_tenant_session(self._factory, actor) as ts:
+            prop = self._repo.get_proposal_for_update(ts, proposal_id)
+            if prop is None:
+                raise DomainError("NOT_FOUND", "Note proposal not found", status_code=404)
+
+            if prop.status == "rejected":
+                raise DomainError("PROPOSAL_REJECTED", "该笔记提案已取消，无法写入", 409)
+            if prop.status == "expired" or (prop.status == "pending" and prop.expires_at <= now):
+                prop.status = "expired"
+                prop.resolved_at = now
+                ts.raw.flush()
+                raise DomainError("PROPOSAL_EXPIRED", "该笔记提案已过期（超过 24 小时）", 410)
+
+            # Already applied: idempotent return of target note
+            if prop.status == "applied" and prop.target_note_id is not None:
+                prop_dto = self._to_proposal_dto(prop)
+                target_id = prop.target_note_id
+                note_row = self._repo.get_note(ts, target_id)
+                if note_row is None:
+                    raise DomainError("NOT_FOUND", "Applied note no longer exists", 404)
+                disk_path = self._storage.resolve_safe_path(storage_dir, note_row.file_rel_path)
+                body = (
+                    disk_path.read_text(encoding="utf-8", errors="replace")
+                    if disk_path.is_file()
+                    else ""
+                )
+                summary = _to_note_summary(note_row)
+                return NoteProposalApplyResponse(
+                    proposal=prop_dto,
+                    note=NoteContentDTO(**summary.model_dump(), body_md=body, reconciled=False),
+                )
+
+            if prop.write_mode == "append" and prop.target_note_id is not None:
+                note_row = self._repo.get_note(ts, prop.target_note_id)
+                if note_row is None:
+                    raise DomainError("NOT_FOUND", "Target note not found", status_code=404)
+                disk_path = self._storage.resolve_safe_path(storage_dir, note_row.file_rel_path)
+                current_bytes = disk_path.read_bytes() if disk_path.is_file() else b""
+                current_sha = _sha256_bytes(current_bytes)
+
+                # Replay recovery: disk already matches expected_result_sha256 -> mark applied
+                if (
+                    prop.expected_result_sha256 is not None
+                    and bytes(prop.expected_result_sha256) == current_sha
+                ):
+                    prop.status = "applied"
+                    prop.resolved_at = now
+                    ts.raw.flush()
+                    body = current_bytes.decode("utf-8", errors="replace")
+                    summary = _to_note_summary(note_row)
+                    return NoteProposalApplyResponse(
+                        proposal=self._to_proposal_dto(prop),
+                        note=NoteContentDTO(**summary.model_dump(), body_md=body, reconciled=False),
+                    )
+
+                current_text = current_bytes.decode("utf-8", errors="replace")
+                sep = "\n\n" if current_text.strip() else ""
+                new_body = f"{current_text.rstrip()}{sep}{prop.draft_md.strip()}\n"
+                new_bytes = new_body.encode("utf-8")
+                expected_sha = _sha256_bytes(new_bytes)
+
+                prop.status = "applying"
+                prop.expected_result_sha256 = expected_sha
+                ts.raw.flush()
+
+                self._storage.atomic_write_bytes(storage_dir, note_row.file_rel_path, new_bytes)
+                note_row.content_sha256 = expected_sha
+                note_row.size_bytes = len(new_bytes)
+                note_row.search_text = new_body[:20000]
+                note_row.updated_at = now
+                prop.status = "applied"
+                prop.resolved_at = now
+                ts.raw.flush()
+
+                summary = _to_note_summary(note_row)
+                return NoteProposalApplyResponse(
+                    proposal=self._to_proposal_dto(prop),
+                    note=NoteContentDTO(**summary.model_dump(), body_md=new_body, reconciled=False),
+                )
+
+            # create_new mode
+            dir_rel = self._note_dir_rel(
+                actor,
+                cast(NoteScopeType, prop.scope_type),
+                prop.doc_id,
+                prop.project_id,
+            )
+            note_id = new_id()
+            title = prop.proposed_title.strip() or "AI 整理笔记"
+            rel_path = f"{dir_rel}/{_make_note_filename(title, note_id)}"
+            new_body = prop.draft_md.rstrip() + "\n"
+            new_bytes = new_body.encode("utf-8")
+            expected_sha = _sha256_bytes(new_bytes)
+
+            prop.status = "applying"
+            prop.expected_result_sha256 = expected_sha
+            ts.raw.flush()
+
+            self._storage.atomic_write_bytes(storage_dir, rel_path, new_bytes)
+            note_row = MarkdownNoteModel(
+                id=note_id,
+                user_id=actor.user_id,
+                scope_type=prop.scope_type,
+                doc_id=prop.doc_id if prop.scope_type == "document" else None,
+                project_id=prop.project_id if prop.scope_type == "project" else None,
+                title=title,
+                file_rel_path=rel_path,
+                content_sha256=expected_sha,
+                size_bytes=len(new_bytes),
+                search_text=new_body[:20000],
+                created_at=now,
+                updated_at=now,
+            )
+            self._repo.create_note(ts, note_row)
+            prop.target_note_id = note_id
+            prop.status = "applied"
+            prop.resolved_at = now
+            ts.raw.flush()
+
+            summary = _to_note_summary(note_row)
+            return NoteProposalApplyResponse(
+                proposal=self._to_proposal_dto(prop),
+                note=NoteContentDTO(**summary.model_dump(), body_md=new_body, reconciled=False),
+            )
+
+    def reject_proposal(self, actor: Actor, proposal_id: UUID) -> NoteProposalDTO:
+        """Reject a pending note proposal with ZERO disk side effects."""
+        now = utc_now()
+        with open_tenant_session(self._factory, actor) as ts:
+            prop = self._repo.get_proposal_for_update(ts, proposal_id)
+            if prop is None:
+                raise DomainError("NOT_FOUND", "Note proposal not found", status_code=404)
+            if prop.status == "applied":
+                raise DomainError("PROPOSAL_ALREADY_APPLIED", "该笔记提案已写入，无法取消", 409)
+            prop.status = "rejected"
+            prop.resolved_at = now
+            ts.raw.flush()
+            return self._to_proposal_dto(prop)

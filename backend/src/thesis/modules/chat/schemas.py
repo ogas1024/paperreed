@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from thesis.modules.notes.schemas import NoteProposalDTO
 from thesis.modules.retrieval.schemas import (
     EvidenceScope,
     ExpansionMode,
@@ -28,17 +29,30 @@ class CreateSessionRequest(StrictDTO):
     scope_type: ScopeType = "document"
     doc_id: UUID | None = None
     project_id: UUID | None = None
+    origin_anchor_id: UUID | None = None
+    is_ephemeral: bool = False
     title: str | None = Field(default=None, max_length=200)
     model_slot: ChatModelSlot = "reasoning_llm"
-    work_depth: WorkDepth = "fast"
+    work_depth: WorkDepth = "auto"
+
+
+class UpdateSessionRequest(StrictDTO):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    model_slot: ChatModelSlot | None = None
+    work_depth: WorkDepth | None = None
+    scope_type: ScopeType | None = None
+    doc_id: UUID | None = None
+    project_id: UUID | None = None
 
 
 class SessionDTO(StrictDTO):
     id: UUID
     is_ephemeral: bool
+    ephemeral_lease_until: datetime | None = None
     scope_type: ScopeType
     doc_id: UUID | None = None
     project_id: UUID | None = None
+    origin_anchor_id: UUID | None = None
     title: str
     title_is_auto: bool
     model_slot: ChatModelSlot
@@ -50,6 +64,15 @@ class SessionDTO(StrictDTO):
 
 class SessionListResponse(StrictDTO):
     items: list[SessionDTO]
+
+
+class SessionSearchHitDTO(StrictDTO):
+    session: SessionDTO
+    matched_snippet: str
+
+
+class SessionSearchResponse(StrictDTO):
+    items: list[SessionSearchHitDTO]
 
 
 class CitationDTO(StrictDTO):
@@ -110,6 +133,7 @@ class ChatTurnSummaryDTO(StrictDTO):
     usage: dict[str, Any] = Field(default_factory=dict)
     tool_events: list[ToolEventDTO] = Field(default_factory=list[ToolEventDTO])
     evidence: list[TurnEvidenceDTO] = Field(default_factory=list[TurnEvidenceDTO])
+    note_proposals: list[NoteProposalDTO] = Field(default_factory=list[NoteProposalDTO])
     created_at: datetime
     finished_at: datetime | None = None
 
@@ -131,6 +155,7 @@ class TurnCreateRequest(StrictDTO):
     top_k: int = Field(default=6, ge=1, le=20)
     selected_anchor_ids: list[UUID] = Field(default_factory=list[UUID], max_length=20)
     viewport: dict[str, Any] | None = None
+    library_recommend_grant: bool = False
 
 
 class TurnCreatedResponse(StrictDTO):
@@ -201,6 +226,12 @@ class TurnExecutionContext:
     question: str
     scope: EvidenceScope
     model_slot: ChatModelSlot
+    scope_type: ScopeType = "document"
+    session_doc_id: UUID | None = None
+    session_project_id: UUID | None = None
+    work_depth: WorkDepth = "fast"
+    recommend_grant: bool = False
+    viewport_json: dict[str, Any] | None = None
     retrieval_method: RetrievalMethod = "hybrid"
     top_k: int = 6
     expansion: ExpansionMode = "live"

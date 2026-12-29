@@ -16,9 +16,11 @@ from thesis.modules.chat.schemas import (
     SessionDetailResponse,
     SessionDTO,
     SessionListResponse,
+    SessionSearchResponse,
     TurnCreatedResponse,
     TurnCreateRequest,
     TurnEvidenceListResponse,
+    UpdateSessionRequest,
 )
 
 router = APIRouter(prefix="/api/v1")
@@ -27,12 +29,25 @@ router = APIRouter(prefix="/api/v1")
 @router.get("/sessions", response_model=SessionListResponse, tags=["chat"])
 def list_sessions(
     doc_id: UUID | None = Query(default=None),
+    project_id: UUID | None = Query(default=None),
     scope_type: ScopeType | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
     actor: Actor = Depends(require_actor),
     container: ServiceContainer = Depends(get_container),
 ) -> SessionListResponse:
-    return container.chat.list_sessions(actor, doc_id=doc_id, scope_type=scope_type, limit=limit)
+    return container.chat.list_sessions(
+        actor, doc_id=doc_id, project_id=project_id, scope_type=scope_type, limit=limit
+    )
+
+
+@router.get("/sessions/search", response_model=SessionSearchResponse, tags=["chat"])
+def search_sessions(
+    q: str = Query(..., min_length=1, max_length=200),
+    limit: int = Query(default=30, ge=1, le=100),
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> SessionSearchResponse:
+    return container.chat.search_sessions(actor, q=q, limit=limit)
 
 
 @router.post("/sessions", response_model=SessionDTO, status_code=201, tags=["chat"])
@@ -51,6 +66,34 @@ def get_session(
     container: ServiceContainer = Depends(get_container),
 ) -> SessionDetailResponse:
     return container.chat.get_session_detail(actor, session_id)
+
+
+@router.patch("/sessions/{session_id}", response_model=SessionDTO, tags=["chat"])
+def update_session(
+    session_id: UUID,
+    body: UpdateSessionRequest,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> SessionDTO:
+    return container.chat.update_session(actor, session_id, body)
+
+
+@router.post("/sessions/{session_id}/heartbeat", response_model=SessionDTO, tags=["chat"])
+def heartbeat_session(
+    session_id: UUID,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> SessionDTO:
+    return container.chat.heartbeat_ephemeral(actor, session_id)
+
+
+@router.post("/sessions/{session_id}/promote", response_model=SessionDTO, tags=["chat"])
+def promote_session(
+    session_id: UUID,
+    actor: Actor = Depends(require_actor),
+    container: ServiceContainer = Depends(get_container),
+) -> SessionDTO:
+    return container.chat.promote_ephemeral(actor, session_id)
 
 
 @router.delete("/sessions/{session_id}", status_code=204, tags=["chat"])

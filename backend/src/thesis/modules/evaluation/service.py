@@ -65,7 +65,7 @@ from thesis.modules.retrieval.service import (
     project_chunks_to_deduped_blocks,
 )
 
-EvalLayer = Literal["retrieval", "fixed_rag", "all"]
+EvalLayer = Literal["retrieval", "fixed_rag", "agent", "all"]
 
 
 def _git_head_sha(root_dir: Path) -> str:
@@ -675,58 +675,78 @@ class EvaluationService:
                         )
                     )
 
-                # Layer 2: Fixed RAG generation via shared AnswerService
-                if layer in ("fixed_rag", "all"):
-                    ctx = TurnExecutionContext(
-                        turn_id=new_id(),
-                        session_id=new_id(),
-                        question=q.question,
-                        scope=scope,
-                        model_slot=cfg.model_slot,
-                        retrieval_method=variant.method,
-                        top_k=variant.top_k,
-                        expansion=variant.expansion,
-                        rerank=variant.rerank,
-                        allow_degrade=False,
-                        temperature=0.0,
-                        history=(),
+                # Layer 2 (Fixed RAG) and/or Layer 3 (Agent) via shared AnswerService
+                if layer in ("fixed_rag", "agent", "all"):
+                    modes_to_run: list[Literal["fixed_rag", "agent"]] = (
+                        ["fixed_rag", "agent"]
+                        if layer == "all"
+                        else (["agent"] if layer == "agent" else ["fixed_rag"])
                     )
-                    ans_res = await self._answer.run_fixed_rag(
-                        actor, ctx, purpose="eval_answer", stream=False
-                    )
-                    started_insuff = ans_res.answer_md.strip().startswith(
-                        STANDARD_INSUFFICIENT_PREFIX
-                    )
-                    q_metrics["has_answer"] = True
-                    q_metrics["started_with_insufficient"] = started_insuff
-                    q_metrics["valid_citation_count"] = len(ans_res.validation.valid_refs)
-                    q_metrics["invalid_citation_count"] = len(ans_res.validation.invalid_refs)
-                    answers_dump.append(
-                        {
-                            "variant": variant.name,
-                            "qid": q.qid,
-                            "answerable": q.answerable,
-                            "status": ans_res.status,
-                            "model_used": ans_res.model_used,
-                            "retrieval_mode_actual": ans_res.retrieval_mode_actual,
-                            "answer_md": ans_res.answer_md,
-                            "valid_refs": ans_res.validation.valid_refs,
-                            "invalid_refs": ans_res.validation.invalid_refs,
-                            "honesty_flags": ans_res.honesty_flags,
-                            "usage": ans_res.usage,
-                            "evidence": [
-                                {
-                                    "ref_number": e.ref_number,
-                                    "doc_id": str(e.doc_id) if e.doc_id else None,
-                                    "block_id": str(e.block_id) if e.block_id else None,
-                                    "page_no": e.page_no,
-                                    "snippet": e.snippet,
-                                }
-                                for e in ans_res.evidence
-                            ],
-                            "raw_model_response": ans_res.raw_model_response,
-                        }
-                    )
+                    for ans_mode in modes_to_run:
+                        ctx = TurnExecutionContext(
+                            turn_id=new_id(),
+                            session_id=new_id(),
+                            question=q.question,
+                            scope=scope,
+                            model_slot=cfg.model_slot,
+                            scope_type="library",
+                            work_depth="deep" if ans_mode == "agent" else "fast",
+                            retrieval_method=variant.method,
+                            top_k=variant.top_k,
+                            expansion=variant.expansion,
+                            rerank=variant.rerank,
+                            allow_degrade=False,
+                            temperature=0.0,
+                            history=(),
+                        )
+                        ans_res = await self._answer.run(
+                            actor, ctx, mode=ans_mode, purpose="eval_answer", stream=False
+                        )
+                        started_insuff = ans_res.answer_md.strip().startswith(
+                            STANDARD_INSUFFICIENT_PREFIX
+                        )
+                        q_metrics["has_answer"] = True
+                        q_metrics["started_with_insufficient"] = started_insuff
+                        q_metrics["valid_citation_count"] = len(ans_res.validation.valid_refs)
+                        q_metrics["invalid_citation_count"] = len(ans_res.validation.invalid_refs)
+                        if ans_mode == "agent":
+                            q_metrics["agent_tool_calls"] = len(ans_res.tool_calls)
+                        answers_dump.append(
+                            {
+                                "variant": variant.name,
+                                "answer_mode": ans_mode,
+                                "qid": q.qid,
+                                "answerable": q.answerable,
+                                "status": ans_res.status,
+                                "model_used": ans_res.model_used,
+                                "retrieval_mode_actual": ans_res.retrieval_mode_actual,
+                                "answer_md": ans_res.answer_md,
+                                "valid_refs": ans_res.validation.valid_refs,
+                                "invalid_refs": ans_res.validation.invalid_refs,
+                                "honesty_flags": ans_res.honesty_flags,
+                                "usage": ans_res.usage,
+                                "tool_steps": [
+                                    {
+                                        "seq": tc.seq,
+                                        "tool_name": tc.tool_name,
+                                        "status": tc.status,
+                                        "duration_ms": tc.duration_ms,
+                                    }
+                                    for tc in ans_res.tool_calls
+                                ],
+                                "evidence": [
+                                    {
+                                        "ref_number": e.ref_number,
+                                        "doc_id": str(e.doc_id) if e.doc_id else None,
+                                        "block_id": str(e.block_id) if e.block_id else None,
+                                        "page_no": e.page_no,
+                                        "snippet": e.snippet,
+                                    }
+                                    for e in ans_res.evidence
+                                ],
+                                "raw_model_response": ans_res.raw_model_response,
+                            }
+                        )
 
                 variant_rows.append(q_metrics)
                 per_question_rows.append(q_metrics)

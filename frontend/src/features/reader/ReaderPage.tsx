@@ -21,6 +21,7 @@ import {
   type CitationJumpTarget,
 } from "@/features/chat/ReaderChatSidebar";
 import { NoteEditorPane } from "@/features/notes/NoteEditorPane";
+import { QuickChatPopover } from "@/features/quick-chat/QuickChatPopover";
 import { AnnotationsDrawer } from "@/features/reader/AnnotationsDrawer";
 import { PdfCanvasViewer, type PdfHighlightTarget } from "@/features/reader/PdfCanvasViewer";
 import { SelectionToolbar, type SelectionDraft } from "@/features/reader/SelectionToolbar";
@@ -51,7 +52,14 @@ export function ReaderPage() {
   const addPendingAnchor = useWorkspaceStore((s) => s.addPendingAnchor);
   const removePendingAnchor = useWorkspaceStore((s) => s.removePendingAnchor);
   const clearPendingAnchors = useWorkspaceStore((s) => s.clearPendingAnchors);
+  const quickChats = useWorkspaceStore((s) => s.quickChats);
+  const openQuickChat = useWorkspaceStore((s) => s.openQuickChat);
+  const expandQuickChat = useWorkspaceStore((s) => s.expandQuickChat);
+  const minimizeQuickChat = useWorkspaceStore((s) => s.minimizeQuickChat);
+  const moveQuickChat = useWorkspaceStore((s) => s.moveQuickChat);
+  const removeQuickChat = useWorkspaceStore((s) => s.removeQuickChat);
 
+  const [promotedSessionId, setPromotedSessionId] = useState<string | null>(null);
   const [pageCount, setPageCount] = useState(0);
   const [jumpPage, setJumpPage] = useState(() => {
     const raw = Number(searchParams.get("page"));
@@ -536,6 +544,7 @@ export function ReaderPage() {
                   aiReady={Boolean(auth?.ai_ready)}
                   embeddingReady={Boolean(auth?.embedding_ready)}
                   vectorStatus={doc.vector_status}
+                  externalSessionId={promotedSessionId}
                   pendingAnchors={ui.pendingAnchors}
                   onRemovePendingAnchor={(aid) => removePendingAnchor(tabId, aid)}
                   onClearPendingAnchors={() => clearPendingAnchors(tabId)}
@@ -569,6 +578,33 @@ export function ReaderPage() {
                 color,
               })
             }
+            onQuickChat={() => {
+              void createTempAnchorMutation.mutateAsync(selection).then(async (anchor) => {
+                const { data, error } = await apiClient.POST("/api/v1/sessions", {
+                  body: {
+                    scope_type: "document",
+                    doc_id: doc.id,
+                    origin_anchor_id: anchor.id,
+                    is_ephemeral: true,
+                    model_slot: "reasoning_llm",
+                    work_depth: "auto",
+                  },
+                });
+                if (!error && data) {
+                  openQuickChat({
+                    sessionId: data.id,
+                    docId: doc.id,
+                    anchorId: anchor.id,
+                    textQuote: anchor.text_quote || `p.${anchor.page_no}`,
+                    pageNo: anchor.page_no,
+                    x: Math.min(selection.x + 24, window.innerWidth - 410),
+                    y: Math.min(selection.y + 16, window.innerHeight - 470),
+                  });
+                }
+                setSelection(null);
+                setRegionSelectMode(false);
+              });
+            }}
             onQuoteToChat={() => {
               void createTempAnchorMutation.mutateAsync(selection).then((anchor) => {
                 addPendingAnchor(tabId, {
@@ -592,6 +628,49 @@ export function ReaderPage() {
             onDismiss={() => setSelection(null)}
           />
         )}
+
+        {/* Minimized Quick Chat bubbles for current document */}
+        {quickChats.filter((w) => w.docId === doc.id && !w.expanded).length > 0 && (
+          <div className="fixed bottom-4 left-4 z-30 flex flex-wrap gap-1.5">
+            {quickChats
+              .filter((w) => w.docId === doc.id && !w.expanded)
+              .map((w) => (
+                <button
+                  key={w.sessionId}
+                  type="button"
+                  onClick={() => expandQuickChat(w.sessionId)}
+                  className="inline-flex max-w-[220px] items-center gap-1.5 rounded-full border border-border-strong bg-card px-3 py-1 text-[11px] font-medium text-primary shadow-popover hover:bg-highlight-soft"
+                >
+                  <span className="font-mono">p.{w.pageNo}</span>
+                  <span className="truncate">{w.textQuote}</span>
+                </button>
+              ))}
+          </div>
+        )}
+
+        {/* Active Pinned Quick Chat Popover (never closes on scroll/click) */}
+        {quickChats
+          .filter((w) => w.docId === doc.id && w.expanded)
+          .map((w) => (
+            <QuickChatPopover
+              key={w.sessionId}
+              win={w}
+              aiReady={Boolean(auth?.ai_ready)}
+              onMove={(x, y) => moveQuickChat(w.sessionId, x, y)}
+              onMinimize={() => minimizeQuickChat(w.sessionId)}
+              onDiscard={() => {
+                removeQuickChat(w.sessionId);
+                void apiClient.DELETE("/api/v1/sessions/{session_id}", {
+                  params: { path: { session_id: w.sessionId } },
+                });
+              }}
+              onPromote={(sid) => {
+                removeQuickChat(w.sessionId);
+                setPromotedSessionId(sid);
+                patchUi(tabId, { focusMode: false, chatOpen: true });
+              }}
+            />
+          ))}
       </div>
     </div>
   );

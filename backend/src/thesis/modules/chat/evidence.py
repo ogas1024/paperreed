@@ -61,6 +61,79 @@ class EvidenceRegistry:
         self._block_to_ref[block.block_id] = ref_no
         return item, True
 
+    def register_direct_block(
+        self,
+        *,
+        doc_id: UUID,
+        revision_id: UUID,
+        block_id: UUID,
+        doc_title: str,
+        page_no: int,
+        bbox: list[float],
+        section_path: str | None,
+        snippet: str,
+        source_tool: str,
+    ) -> tuple[EvidenceItem, bool]:
+        """Register a directly read DocumentBlock (deduped by block_id)."""
+        existing_ref = self._block_to_ref.get(block_id)
+        if existing_ref is not None:
+            return self._items[existing_ref - 1], False
+        ref_no = len(self._items) + 1
+        item = EvidenceItem(
+            ref_number=ref_no,
+            source_kind="paper_block",
+            doc_id=doc_id,
+            revision_id=revision_id,
+            block_id=block_id,
+            doc_title=doc_title,
+            page_no=page_no,
+            bbox=list(bbox),
+            section_path=section_path,
+            snippet=snippet,
+            source_tool=source_tool,
+            rank_json={},
+        )
+        self._items.append(item)
+        self._block_to_ref[block_id] = ref_no
+        return item, True
+
+    def register_user_material(
+        self,
+        *,
+        source_kind: str,
+        doc_id: UUID | None,
+        doc_title: str,
+        page_no: int | None,
+        snippet: str,
+        source_tool: str = "read_notes_and_annotations",
+        note_id: UUID | None = None,
+        annotation_id: UUID | None = None,
+    ) -> tuple[EvidenceItem, bool]:
+        """Register user note or annotation (non-paper fact) into the turn ledger."""
+        ref_no = len(self._items) + 1
+        kind = "user_note" if source_kind == "user_note" else "annotation"
+        meta: dict[str, str] = {}
+        if note_id is not None:
+            meta["note_id"] = str(note_id)
+        if annotation_id is not None:
+            meta["annotation_id"] = str(annotation_id)
+        item = EvidenceItem(
+            ref_number=ref_no,
+            source_kind=kind,
+            doc_id=doc_id,
+            revision_id=None,
+            block_id=None,
+            doc_title=doc_title,
+            page_no=page_no,
+            bbox=None,
+            section_path=None,
+            snippet=snippet,
+            source_tool=source_tool,
+            rank_json=meta,
+        )
+        self._items.append(item)
+        return item, True
+
     @property
     def items(self) -> list[EvidenceItem]:
         return list(self._items)

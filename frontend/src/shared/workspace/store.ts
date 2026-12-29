@@ -1,5 +1,14 @@
 import { create } from "zustand";
 import {
+  expandQuickChatWindow,
+  minimizeQuickChatWindow,
+  moveQuickChatWindow,
+  openQuickChatWindow,
+  removeQuickChatsForDoc,
+  removeQuickChatWindow,
+  type QuickChatWindow,
+} from "@/features/quick-chat/state";
+import {
   popJumpPoint,
   pushJumpPoint,
   type ReadingJumpPoint,
@@ -55,6 +64,7 @@ interface WorkspaceState {
   tabs: WorkspaceTab[];
   activeTabId: string | null;
   readerUiByTab: Record<string, ReaderTabUiState>;
+  quickChats: QuickChatWindow[];
   openTab: (tab: WorkspaceTab) => void;
   closeTab: (tabId: string) => void;
   updateTabTitle: (tabId: string, title: string) => void;
@@ -65,6 +75,17 @@ interface WorkspaceState {
   addPendingAnchor: (tabId: string, draft: PendingAnchorDraft) => void;
   removePendingAnchor: (tabId: string, anchorId: string) => void;
   clearPendingAnchors: (tabId: string) => void;
+  openQuickChat: (
+    next: Omit<QuickChatWindow, "expanded" | "x" | "y" | "width" | "height"> & {
+      x?: number;
+      y?: number;
+    },
+  ) => void;
+  expandQuickChat: (sessionId: string) => void;
+  minimizeQuickChat: (sessionId: string) => void;
+  moveQuickChat: (sessionId: string, x: number, y: number) => void;
+  removeQuickChat: (sessionId: string) => void;
+  removeQuickChatsByDoc: (docId: string) => void;
   resetAll: () => void;
 }
 
@@ -73,6 +94,7 @@ const initialState = {
   tabs: [] as WorkspaceTab[],
   activeTabId: null as string | null,
   readerUiByTab: {} as Record<string, ReaderTabUiState>,
+  quickChats: [] as QuickChatWindow[],
 };
 
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
@@ -179,6 +201,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         },
       };
     }),
+  openQuickChat: (next) =>
+    set((state) => ({ quickChats: openQuickChatWindow(state.quickChats, next) })),
+  expandQuickChat: (sessionId) =>
+    set((state) => ({ quickChats: expandQuickChatWindow(state.quickChats, sessionId) })),
+  minimizeQuickChat: (sessionId) =>
+    set((state) => ({ quickChats: minimizeQuickChatWindow(state.quickChats, sessionId) })),
+  moveQuickChat: (sessionId, x, y) =>
+    set((state) => ({ quickChats: moveQuickChatWindow(state.quickChats, sessionId, x, y) })),
+  removeQuickChat: (sessionId) =>
+    set((state) => ({ quickChats: removeQuickChatWindow(state.quickChats, sessionId) })),
+  removeQuickChatsByDoc: (docId) =>
+    set((state) => ({ quickChats: removeQuickChatsForDoc(state.quickChats, docId) })),
   resetAll: () =>
     set((state) => ({
       ...initialState,
