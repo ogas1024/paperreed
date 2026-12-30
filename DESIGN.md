@@ -1,30 +1,30 @@
 ---
-name: "Warm Academic Paper Light"
+name: "Warm Ivory Editorial Workbench"
 colors:
-  background: "#FAF9F6"
+  background: "#FAF9F5"
   card: "#FFFFFF"
-  surface: "#F3F1EC"
-  muted: "#ECE9E2"
-  border: "#E6E2DA"
-  border-strong: "#D4CFC4"
-  foreground: "#1F1E1B"
-  muted-foreground: "#6B665E"
-  subtle-foreground: "#8F8A81"
-  primary: "#2F4F6F"
-  primary-hover: "#253F59"
-  primary-foreground: "#FFFFFF"
+  surface: "#F4F2EC"
+  muted: "#EBE8DF"
+  border: "#E5E2D9"
+  border-strong: "#D1CDC2"
+  foreground: "#141413"
+  muted-foreground: "#5E5D59"
+  subtle-foreground: "#8A8881"
+  primary: "#141413"
+  primary-hover: "#2C2B29"
+  primary-foreground: "#FAF9F5"
   highlight: "#D9822B"
   highlight-soft: "#FBF0DF"
   success: "#2E6F4E"
   warning: "#B26A00"
-  destructive: "#A63A3A"
+  destructive: "#B33A3A"
   destructive-foreground: "#FFFFFF"
 typography:
-  sans: '"Inter", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif'
-  serif: '"Source Serif 4", "Noto Serif SC", Georgia, "Songti SC", serif'
-  mono: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
+  sans: '"Inter Variable", "Inter", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif'
+  serif: '"Source Serif 4 Variable", "Source Serif 4", "Noto Serif SC", Georgia, "Songti SC", serif'
+  mono: '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
   title:
-    fontSize: "1.375rem"
+    fontSize: "1.25rem"
     fontWeight: "600"
     lineHeight: "1.35"
   section:
@@ -42,55 +42,64 @@ typography:
   meta:
     fontSize: "0.75rem"
     fontWeight: "500"
-    lineHeight: "1.3"
+    lineHeight: "1.35"
 rounded:
   sm: "0.25rem"
   md: "0.375rem"
   lg: "0.5rem"
 shadows:
-  popover: "0 4px 16px -4px rgb(31 30 27 / 0.08), 0 1px 3px 0 rgb(31 30 27 / 0.05)"
+  popover: "0 6px 20px -4px rgb(20 20 19 / 0.10), 0 1px 3px 0 rgb(20 20 19 / 0.06)"
 ---
 
-# Design System: Warm Academic Paper Light
+# Design System: Warm Ivory Editorial Workbench
 
 Implemented as Tailwind v4 `@theme` tokens in `frontend/src/shared/styles/theme.css` and base primitives in `frontend/src/shared/ui/`. Keep this file and `theme.css` in sync on any token change.
 
-## 1. Visual Theme and Atmosphere
+## 1. Visual Theme and Surface Hierarchy
 
-- **Aesthetic anchor**: Calm, scholarly light mode modeled on Readwise Reader, NotebookLM, and Linear's structural restraint.
-- **Elevation model**: Flat surfaces separated by `1px` `border-border` hairlines and subtle warm-stone tonal shifts (`background` -> `surface` -> `card`). Reserve `shadow-popover` strictly for floating layers (selection toolbar, pinned Quick Chat popover, dropdowns, modals).
-- **Color discipline**: Neutral warm-paper surfaces occupy 90%+ of every viewport; chromatic color is limited to `primary` (interactive focus/actions), `highlight` (annotations/citations), and semantic status badges.
+- **Visual anchor**: Anthropic's warm ivory paper and charcoal ink paired with Notion's quiet multi-module workspace chrome. The tool recedes so papers, translations, and notes hold focus.
+- **Three neutral surfaces only**:
+  - `bg-background` (`#FAF9F5`): Main workspace canvas and list background.
+  - `bg-surface` (`#F4F2EC`): Quiet navigation sidebar, top tab strip, secondary toolbars, table headers, code blocks.
+  - `bg-card` (`#FFFFFF`): Active reading sheets, note editors, popovers, and focused inputs.
+- **One elevation signal per layer**: Separate fixed panes with `1px` `border-border` hairlines or tonal contrast (`surface` vs `background`). Reserve `shadow-popover` strictly for floating layers (selection toolbar, Quick Chat popover, dropdown menus, confirmation modals).
+- **Color discipline**: Over 90% of every viewport stays neutral warm paper + charcoal ink (`#141413`). Use `highlight` (`#D9822B` / `#FBF0DF`) only for text highlights, stars, and citation locate markers; use semantic colors (`success`, `warning`, `destructive`) only for actionable or non-ready states.
 
-## 2. Color Palette and Roles
+## 2. Button and Control Hierarchy
 
-Style all components exclusively through semantic Tailwind classes backed by `theme.css`:
+- **One solid primary CTA per screen**: Use `variant="primary"` (`bg-primary text-primary-foreground`, charcoal `#141413`) for the single most important action on a view (e.g. `上传 PDF` on the Library page). Never place two competing solid primary buttons side by side.
+- **Four button tiers only**:
+  - `primary`: Single primary action per view or modal confirmation.
+  - `secondary`: High-frequency peer actions (`1px` `border-border` `bg-card`).
+  - `ghost`: Default for 80% of sidebar, toolbar, and row actions (transparent at rest, `bg-muted` on hover).
+  - `destructive`: Irreversible actions (trash purge, delete confirmation) only.
+- **Unified form controls**: Never ship raw browser `<select>` elements styled inconsistently with buttons. Match button heights (`h-7` compact / `h-8` standard / `h-9` comfortable), `rounded-md`, and `focus-visible` ring tokens across inputs, selects, and segmented switches.
 
-- `bg-background` (`#FAF9F6`): Root application canvas and reading desk background.
-- `bg-card` (`#FFFFFF`): Elevated reading surfaces (PDF paper sheets, note editors, chat panes, popovers).
-- `bg-surface` (`#F3F1EC`): Secondary chrome (library sidebar tree, toolbars, table headers, code blocks).
-- `bg-muted` (`#ECE9E2`): Hover fills, active tab fills, neutral badges.
-- `border-border` / `border-border-strong`: Structural dividers and interactive resize handles.
-- `text-foreground` / `text-muted-foreground` / `text-subtle-foreground`: Primary ink, metadata/timestamps, disabled/placeholder copy.
-- `bg-primary` / `text-primary` (`#2F4F6F`): Primary CTA buttons, active navigation indicators, clickable citation links, focus rings.
-- `bg-highlight-soft` / `border-highlight` (`#FBF0DF` / `#D9822B`): Text selection highlights, annotation markers, citation locate callouts.
-- `text-success` / `text-warning` / `text-destructive`: Pipeline states (`ready`, `degraded`/`running`, `failed`) and destructive actions.
+## 3. Typography (Operate vs Read)
 
-## 3. Typography Rules
+- **Operate surfaces (`font-sans`)**: Sidebars, tab bars, search bars, tables, buttons, and metadata stay in `font-sans` at fixed compact sizes (`12px` / `13px` / `14px`, line-height `1.4`–`1.5`). Apply `tabular-nums` to counts, years, page numbers, and timestamps.
+- **Read surfaces (`font-serif` & comfortable measure)**: Reserve `font-serif` for paper titles, AI summary headings, and long-form reading accents (`16px`–`20px`, `font-semibold`). Keep prose measure around `65–75ch` with `1.65` line-height.
+- **Structured identifiers (`font-mono`)**: Citation keys, annotation IDs (`ANN-001`), page coordinates (`p.4`), and code snippets (`11px`–`12px`).
 
-- **UI chrome (`font-sans`)**: Toolbars, sidebars, tables, buttons, and chat messages (`13px`–`14px`).
-- **Editorial accents (`font-serif`)**: Paper titles and AI summary section headings (`20px`–`22px`, `font-semibold`).
-- **Structured identifiers (`font-mono`)**: Annotation IDs (`ANN-001`), page coordinates (`p.4`), citation badges, and status/version readouts (`12px`).
+## 4. Interaction and Progressive Disclosure
 
-## 4. Component Stylings
+- **Hide creation forms at rest**: Sidebar sections (Folders, Tags, Projects) must not display permanently open `<input>` forms. Show a subtle `+` trigger on section header hover/focus and expand an inline input on demand.
+- **Reveal row actions on demand**: Paper list rows show title, authors/year, and essential status at rest. Keep secondary row actions (copy citation, archive, delete) muted or revealed on row hover / focus-within / selection.
+- **Quiet status signaling**: In paper lists, omit noisy `ready` parse badges on healthy documents—surface parse status only when `pending`, `running`, `degraded`, or `failed`.
+- **Motion and feedback**: Use `150ms` transitions (`ease-out-expo` for panels/popovers, `ease-out-quad` for hover/press) with subtle tactile press (`active:scale-[0.98]`) on buttons and interactive triggers, plus lightweight entrance animations (`animate-popover-in`, `animate-slide-in-right`, `animate-slide-up-in`, `animate-tab-in`) respecting `prefers-reduced-motion`. Use lightweight skeletons instead of centered loading spinners; keep empty states to one clear sentence and at most one primary action.
 
-- **Primitives**: Compose and extend `frontend/src/shared/ui/` (`shadcn/ui` conventions: `Button`, `Badge`, `Card`, `Input`, `Separator`) using `cn()` from `@/shared/lib/utils`.
-- **Icons**: Use `lucide-react` with `strokeWidth={1.75}` (`size-3.5` / `size-4` / `size-4.5`).
-- **Buttons**: `rounded-md`, compact heights (`h-7` sm, `h-8` md, `h-9` lg), solid `primary` fill for primary actions and `1px` `border-border` `bg-card` for secondary actions.
-- **Containers & Cards**: `rounded-lg`, `border border-border`, `bg-card`, zero drop shadow.
-- **Resizable Panes**: Use `react-resizable-panels` for multi-pane reader workspaces with `1px` `border-border` dividers that highlight to `border-border-strong` on drag/hover.
+## 5. Layout Skeleton and Module Placement
 
-## 5. Layout Principles
+- **Desktop-first (`>= 1280px` and 14" split screens)**:
+  - **Top tab bar (`AppShell`, `36px`)**: Brand + open paper/project tabs on the left; compact icon/ghost utilities (Tasks, Settings, Admin, Account) on the right.
+  - **Management mode (`Library`, `Project`)**: Left `232px` quiet sidebar (`bg-surface`) + main list pane (`bg-background`). Clicking a paper opens a `440px–480px` right-hand **Inspector** (`bg-card`) to form a 3-column master-detail workspace (Left Nav | Center List | Right Inspector); closing it returns to the 2-column list. The right Inspector switches between `信息`, `速览`, and `笔记` via top tabs instead of stacking everything vertically.
+  - **Reading mode (`Reader`, `Note`)**: Hide the global navigation sidebar and dedicate the full viewport to `react-resizable-panels` under a single `40px` toolbar. Keep the PDF / bilingual structured view as the primary stage; fold AI Q&A, Notes, and Annotations into a clean switchable right workspace rather than cramming four panes simultaneously.
 
-- **Desktop-first**: Optimize for viewports `>= 1280px` and `14"` split-screen laptops with predictable multi-pane reader layouts.
-- **Chrome heights**: Top app tab bar `36px`; secondary view/reader toolbars `40px`–`44px`.
-- **Themeability boundary**: Keep all visual tokens in `frontend/src/shared/styles/theme.css` and reusable styling in `frontend/src/shared/ui/` so theme swaps or Stitch-driven layout refreshes leave feature hooks, stores, and API clients untouched.
+## 6. Anti-Patterns (Do Not Ship)
+
+- **No PRD subtitles or AI-style parenthetical hints**: Never print feature checklists under `<h1>`, never append explanatory parenthetical notes to labels/buttons/inputs (e.g. `中文标题（可选）`, `作者（英文逗号分隔）`, `个人简短备注 (quick_note)`, `含人工修订（防覆盖保护）`, `五模块结构化总结（...）`). Let clean labels and placeholders speak for themselves.
+- **No internal system state leakage**: Never display backend enum badges, DB column names, or pipeline plumbing (`file: file_saved`, `parse: ready`, `bm25: ready`, `vector: idle`, `user_edited_fields`, `Parse Revisions`) on primary user surfaces. Tuck maintenance actions (re-parse, L1 parse, rebuild vectors) inside a quiet `···` overflow menu.
+- **No clunky CRUD form walls for item details**: Edit paper metadata using a Notion/Zotero-style inline property table (fixed-width muted labels + borderless inputs that reveal a subtle surface on hover/focus) with a save bar that appears only when changes are unsaved.
+- **No nested cards**: Never place bordered cards inside bordered cards, and never stack both a `1px` border and a wide drop shadow on static panels.
+- **No decorative AI tropes**: No purple/blue gradients, no glowing borders, no eyebrow kickers above page headings, no numbered section prefixes (`1. 2. 3.`), no emoji standing in for `lucide-react` icons (`strokeWidth={1.75}`).
+- **Themeability boundary**: Keep all visual tokens in `frontend/src/shared/styles/theme.css` and reusable styling in `frontend/src/shared/ui/` so visual refinements never leak into feature hooks, stores, or API clients.

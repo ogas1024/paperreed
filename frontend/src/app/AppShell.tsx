@@ -3,6 +3,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   BookOpen,
+  FilePenLine,
+  FileText,
+  FolderKanban,
   Library,
   LogOut,
   Settings,
@@ -16,13 +19,36 @@ import { apiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/generated/schema";
 import { cn } from "@/shared/lib/utils";
 import { Badge, Button } from "@/shared/ui";
-import { useWorkspaceStore } from "@/shared/workspace/store";
+import { useWorkspaceStore, type WorkspaceTab } from "@/shared/workspace/store";
 
 type AuthMeResponse = components["schemas"]["AuthMeResponse"];
 
 interface AppShellProps {
   auth: AuthMeResponse;
   children: ReactNode;
+}
+
+function resolveTabIcon(tab: WorkspaceTab) {
+  const kind =
+    tab.kind ??
+    (tab.tabId.startsWith("note:")
+      ? "note"
+      : tab.tabId.startsWith("project:")
+        ? "project"
+        : tab.tabId.startsWith("paper:")
+          ? "paper"
+          : "reader");
+  switch (kind) {
+    case "note":
+      return FilePenLine;
+    case "project":
+      return FolderKanban;
+    case "paper":
+      return FileText;
+    case "reader":
+    default:
+      return BookOpen;
+  }
 }
 
 export function AppShell({ auth, children }: AppShellProps) {
@@ -44,37 +70,50 @@ export function AppShell({ auth, children }: AppShellProps) {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       {/* 36px Top App Tab Bar per DESIGN.md §5 */}
-      <header className="sticky top-0 z-30 flex h-9 items-center justify-between border-b border-border bg-surface px-3">
+      <header className="sticky top-0 z-30 flex h-9 items-center justify-between gap-2 border-b border-border bg-surface px-3">
         <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
           <Link
             to="/library"
+            className="mr-1.5 flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-foreground transition-[background-color,transform] duration-150 ease-out hover:bg-muted active:scale-[0.98]"
+          >
+            <span className="font-serif text-[14px] font-semibold tracking-tight">PaperReed</span>
+          </Link>
+
+          <span className="mr-1 h-3.5 w-px shrink-0 bg-border-strong/70" aria-hidden="true" />
+
+          <Link
+            to="/library"
             className={cn(
-              "flex h-7 shrink-0 items-center gap-1.5 rounded-sm px-2 text-[12px] font-medium transition-colors",
+              "flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] transition-[background-color,color,box-shadow,transform] duration-150 ease-out active:scale-[0.98]",
               location.pathname === "/library"
-                ? "bg-card text-foreground border border-border"
+                ? "bg-card font-medium text-foreground shadow-[inset_0_0_0_1px_var(--color-border)]"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
-            <span className="font-serif text-sm font-semibold text-primary">PaperReed</span>
-            <Library className="size-3.5 text-primary" strokeWidth={1.75} />
+            <Library className="size-3.5" strokeWidth={1.75} />
             文献库
           </Link>
 
-          {tabs.map((tab) => {
+          {tabs.map((tab, idx) => {
             const active = location.pathname === tab.route;
+            const TabIcon = resolveTabIcon(tab);
             return (
               <div
                 key={tab.tabId}
                 className={cn(
-                  "flex h-7 max-w-[200px] shrink-0 items-center gap-1 rounded-sm px-2 text-[12px]",
+                  "group animate-tab-in flex h-7 max-w-[210px] shrink-0 items-center rounded-md pr-1 text-[12px] transition-[background-color,color,box-shadow] duration-150 ease-out",
                   active
-                    ? "bg-card text-foreground border border-border"
+                    ? "bg-card font-medium text-foreground shadow-[inset_0_0_0_1px_var(--color-border)]"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
-                <BookOpen className="size-3 shrink-0 text-primary" strokeWidth={1.75} />
-                <Link to={tab.route} className="truncate">
-                  {tab.title}
+                <Link
+                  to={tab.route}
+                  title={tab.title}
+                  className="flex min-w-0 items-center gap-1.5 py-1 pl-2 pr-1"
+                >
+                  <TabIcon className="size-3 shrink-0 opacity-75" strokeWidth={1.75} />
+                  <span className="truncate">{tab.title}</span>
                 </Link>
                 <button
                   type="button"
@@ -88,23 +127,30 @@ export function AppShell({ auth, children }: AppShellProps) {
                       }
                       removeQuickChatsByDoc(readerDocId);
                     }
+                    const remaining = tabs.filter((t) => t.tabId !== tab.tabId);
                     closeTab(tab.tabId);
-                    if (active) void navigate("/library");
+                    if (active) {
+                      const nextTab = remaining[Math.min(idx, remaining.length - 1)];
+                      void navigate(nextTab ? nextTab.route : "/library");
+                    }
                   }}
-                  className="ml-0.5 rounded-sm p-0.5 hover:bg-muted"
+                  className={cn(
+                    "ml-0.5 rounded-sm p-0.5 text-subtle-foreground transition-[opacity,background-color,color,transform] duration-150 ease-out hover:bg-muted hover:text-foreground active:scale-90",
+                    active ? "opacity-80" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                  )}
                   aria-label={`关闭 ${tab.title}`}
                 >
-                  <X className="size-3" />
+                  <X className="size-3" strokeWidth={1.75} />
                 </button>
               </div>
             );
           })}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-0.5">
           {!auth.ai_ready && (
-            <Badge variant="warning" className="hidden text-[11px] sm:inline-flex">
-              离线 / 模型未就绪（原件阅读可用）
+            <Badge variant="warning" className="mr-1.5 hidden text-[11px] sm:inline-flex">
+              离线模式
             </Badge>
           )}
           <Button
@@ -114,46 +160,47 @@ export function AppShell({ auth, children }: AppShellProps) {
             onClick={() => setTasksOpen((v) => !v)}
           >
             <Activity className="size-3.5" strokeWidth={1.75} />
-            任务中心
+            任务
           </Button>
           <Link
             to="/settings"
             className={cn(
-              "inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium transition-colors",
+              "inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98]",
               location.pathname === "/settings"
                 ? "bg-muted text-foreground"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
             <Settings className="size-3.5" strokeWidth={1.75} />
-            模型设置
+            设置
           </Link>
           {auth.user.role === "admin" && (
             <Link
               to="/admin"
               className={cn(
-                "inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium transition-colors",
+                "inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98]",
                 location.pathname === "/admin"
                   ? "bg-muted text-foreground"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
               <Shield className="size-3.5" strokeWidth={1.75} />
-              管理员
+              管理
             </Link>
           )}
-          <span className="mx-1 font-mono text-[11px] text-muted-foreground">
+          <span className="mx-1.5 h-3.5 w-px bg-border-strong/70" aria-hidden="true" />
+          <span className="px-1 font-mono text-[11px] text-muted-foreground">
             {auth.user.username}
           </span>
           <Button
             variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-[12px]"
+            size="icon-sm"
+            className="text-muted-foreground hover:text-foreground"
             onClick={() => void handleLogout()}
             title="退出登录"
+            aria-label="退出登录"
           >
             <LogOut className="size-3.5" strokeWidth={1.75} />
-            退出
           </Button>
         </div>
       </header>

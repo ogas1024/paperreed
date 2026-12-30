@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from paperreed.api.app import create_app
 from paperreed.api.container import build_container
+from paperreed.cli.sandbox import SandboxScenario, seed_sandbox
 from paperreed.core.backup import create_backup, restore_backup
 from paperreed.core.config import get_settings
 from paperreed.core.db import build_engine
@@ -24,11 +25,13 @@ contracts_app = typer.Typer(help="OpenAPI contract export & drift check.")
 admin_app = typer.Typer(help="Instance administrator commands.")
 eval_app = typer.Typer(help="EXP-001 reproducible evaluation commands.")
 backup_app = typer.Typer(help="OPS-002 sanitized backup & restore commands.")
+sandbox_app = typer.Typer(help="Ephemeral manual-testing sandbox commands.")
 
 app.add_typer(contracts_app, name="contracts")
 app.add_typer(admin_app, name="admin")
 app.add_typer(eval_app, name="eval")
 app.add_typer(backup_app, name="backup")
+app.add_typer(sandbox_app, name="sandbox")
 
 
 def _repo_root() -> Path:
@@ -295,3 +298,57 @@ def restore_cmd(
         raise typer.Exit(code=1) from None
     finally:
         engine.dispose()
+
+
+@sandbox_app.command("seed")
+def sandbox_seed(
+    scenario: str = typer.Option(
+        "demo", "--scenario", help="Seed scenario: demo (full fixture) | empty (admin only)."
+    ),
+    username: str = typer.Option("demo", "--username", help="Sandbox admin username."),
+    password: str = typer.Option("demo123456", "--password", help="Sandbox admin password."),
+    synthetic_only: bool = typer.Option(
+        False,
+        "--synthetic-only",
+        help="Always generate synthetic PDFs instead of reading datasets/papers/.",
+    ),
+) -> None:
+    """Seed an empty ephemeral sandbox database with maintainable UAT fixtures."""
+    if scenario not in ("demo", "empty"):
+        typer.echo(f"Invalid --scenario: {scenario} (expected 'demo' or 'empty')", err=True)
+        raise typer.Exit(code=2)
+    scenario_lit: SandboxScenario = scenario
+    settings = get_settings()
+    if settings.app_env == "production":
+        typer.echo("Refusing to seed a production instance (APP_ENV=production).", err=True)
+        raise typer.Exit(code=1)
+    papers_dir = None if synthetic_only else _repo_root() / "datasets" / "papers"
+    container = build_container(settings)
+    try:
+        res = seed_sandbox(
+            container,
+            username=username,
+            password=password,
+            scenario=scenario_lit,
+            papers_dir=papers_dir,
+        )
+        typer.echo(
+            json.dumps(
+                {
+                    "scenario": res.scenario,
+                    "username": res.username,
+                    "papers": res.paper_count,
+                    "folders": res.folder_count,
+                    "tags": res.tag_count,
+                    "annotations": res.annotation_count,
+                    "notes": res.note_count,
+                    "projects": res.project_count,
+                },
+                ensure_ascii=False,
+            )
+        )
+    except DomainError as exc:
+        typer.echo(f"Error [{exc.code}]: {exc.message}", err=True)
+        raise typer.Exit(code=1) from None
+    finally:
+        container.dispose()

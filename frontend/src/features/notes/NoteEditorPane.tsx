@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowLeft,
   Download,
   ExternalLink,
   FileText,
@@ -14,17 +15,21 @@ import {
 import { Link } from "react-router";
 import { CodeMirrorEditor } from "@/features/notes/CodeMirrorEditor";
 import { apiClient } from "@/shared/api/client";
-import { MarkdownRenderer } from "@/shared/markdown/MarkdownRenderer";
-import { Badge, Button, Input } from "@/shared/ui";
+import { cn } from "@/shared/lib/utils";
+import { Badge, Button, Input, Select } from "@/shared/ui";
 
-type EditorMode = "source" | "split" | "preview";
+type EditorMode = "live" | "source";
 
 interface NoteEditorPaneProps {
   scopeType?: "document" | "project";
   docId?: string;
   projectId?: string;
   initialNoteId?: string;
+  initialMode?: EditorMode;
   compact?: boolean;
+  embedded?: boolean;
+  onBack?: () => void;
+  onDeleted?: () => void;
   /** Optional text excerpt pushed from Reader selection toolbar to append into the active note. */
   pendingExcerpt?: { text: string; nonce: number } | null;
   onExcerptConsumed?: () => void;
@@ -35,13 +40,17 @@ export function NoteEditorPane({
   docId,
   projectId,
   initialNoteId,
+  initialMode = "live",
   compact = false,
+  embedded = false,
+  onBack,
+  onDeleted,
   pendingExcerpt,
   onExcerptConsumed,
 }: NoteEditorPaneProps) {
   const queryClient = useQueryClient();
   const [activeNoteId, setActiveNoteId] = useState<string | null>(initialNoteId ?? null);
-  const [mode, setMode] = useState<EditorMode>(compact ? "split" : "split");
+  const [mode, setMode] = useState<EditorMode>(initialMode);
   const [body, setBody] = useState("");
   const [etag, setEtag] = useState("");
   const [dirty, setDirty] = useState(false);
@@ -62,7 +71,7 @@ export function NoteEditorPane({
 
   const listQuery = useQuery({
     queryKey: ["notes", scopeType, scopeId],
-    enabled: Boolean(scopeId),
+    enabled: Boolean(scopeId) && !embedded,
     queryFn: async () => {
       if (!scopeId) return [];
       const { data, error } = await apiClient.GET("/api/v1/notes", {
@@ -77,10 +86,10 @@ export function NoteEditorPane({
   });
 
   useEffect(() => {
-    if (!activeNoteId && listQuery.data && listQuery.data.length > 0) {
+    if (!embedded && !activeNoteId && listQuery.data && listQuery.data.length > 0) {
       setActiveNoteId(listQuery.data[0]?.id ?? null);
     }
-  }, [activeNoteId, listQuery.data]);
+  }, [embedded, activeNoteId, listQuery.data]);
 
   const noteQuery = useQuery({
     queryKey: ["note", activeNoteId],
@@ -103,16 +112,18 @@ export function NoteEditorPane({
     setDirty(false);
     setConflictMsg(null);
     if (n.reconciled) {
-      setStatusMsg("已从磁盘自动对账最新内容");
+      setStatusMsg("已同步最新内容");
     }
   }, [noteQuery.data]);
 
   // Append excerpt pushed from Reader selection toolbar
   useEffect(() => {
     if (!pendingExcerpt || !activeNoteId) return;
-    setBody((prev) => (prev.trim() ? `${prev.trimEnd()}\n\n${pendingExcerpt.text}\n` : `${pendingExcerpt.text}\n`));
+    setBody((prev) =>
+      prev.trim() ? `${prev.trimEnd()}\n\n${pendingExcerpt.text}\n` : `${pendingExcerpt.text}\n`,
+    );
     setDirty(true);
-    setStatusMsg("已摘录至当前笔记，请点击保存");
+    setStatusMsg("已插入摘录");
     onExcerptConsumed?.();
   }, [pendingExcerpt, activeNoteId, onExcerptConsumed]);
 
@@ -138,7 +149,8 @@ export function NoteEditorPane({
       setBody(created.body_md);
       setEtag(created.etag);
       setDirty(false);
-      setStatusMsg("已创建磁盘 .md 笔记");
+      setMode("live");
+      setStatusMsg("已创建");
       void queryClient.invalidateQueries({ queryKey: ["notes", scopeType, scopeId] });
     },
   });
@@ -163,15 +175,16 @@ export function NoteEditorPane({
       setEtag(saved.etag);
       setDirty(false);
       setConflictMsg(null);
-      setStatusMsg("已原子写入磁盘 .md");
+      setStatusMsg("已保存");
       void queryClient.invalidateQueries({ queryKey: ["note", activeNoteId] });
       if (docId) {
         void queryClient.invalidateQueries({ queryKey: ["notes", "doc", docId] });
       }
+      window.setTimeout(() => setStatusMsg(null), 1800);
     },
     onError: (err: Error) => {
       if (err.message === "CONFLICT") {
-        setConflictMsg("磁盘上的 .md 文件已被外部修改（ETag 冲突），请点击“重新加载”获取最新版本。");
+        setConflictMsg("笔记已在外部更新，请重新加载后再编辑。");
       } else {
         setStatusMsg(err.message);
       }
@@ -193,7 +206,7 @@ export function NoteEditorPane({
     },
     onSuccess: () => {
       setRenaming(false);
-      setStatusMsg("笔记已重命名");
+      setStatusMsg("已重命名");
       void queryClient.invalidateQueries({ queryKey: ["note", activeNoteId] });
       if (docId) {
         void queryClient.invalidateQueries({ queryKey: ["notes", "doc", docId] });
@@ -216,6 +229,7 @@ export function NoteEditorPane({
       if (docId) {
         void queryClient.invalidateQueries({ queryKey: ["notes", "doc", docId] });
       }
+      onDeleted?.();
     },
   });
 
@@ -225,60 +239,75 @@ export function NoteEditorPane({
   return (
     <div className="flex h-full min-w-0 flex-col bg-card">
       {/* Header toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2">
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-surface/60 px-3 py-2">
         <div className="flex min-w-0 items-center gap-1.5">
-          <FileText className="size-3.5 shrink-0 text-primary" strokeWidth={1.75} />
-          {docId ? (
-            <select
+          {embedded && onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <ArrowLeft className="size-3.5" strokeWidth={1.75} />
+              返回
+            </button>
+          ) : (
+            <FileText className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+          )}
+
+          {!embedded && docId ? (
+            <Select
+              uiSize="sm"
+              variant="ghost"
               aria-label="选择笔记"
               value={activeNoteId ?? ""}
               onChange={(e) => setActiveNoteId(e.target.value || null)}
-              className="h-7 max-w-[180px] rounded-md border border-border bg-card px-2 text-[12px] text-foreground"
+              className="max-w-[180px] font-medium text-foreground"
             >
-              {notes.length === 0 && <option value="">暂无论文笔记</option>}
+              {notes.length === 0 && <option value="">暂无笔记</option>}
               {notes.map((n) => (
                 <option key={n.id} value={n.id}>
                   {n.title}
                 </option>
               ))}
-            </select>
+            </Select>
           ) : (
-            <span className="truncate text-[13px] font-semibold text-foreground">
-              {activeNote?.title ?? "Markdown 笔记"}
+            <span className="truncate text-[13px] font-medium text-foreground">
+              {activeNote?.title ?? "笔记"}
             </span>
           )}
-          {docId && (
+
+          {!embedded && docId && (
             <Button
               size="sm"
-              variant="secondary"
-              className="h-7 px-2 text-[11px]"
+              variant="ghost"
+              className="h-7 px-1.5 text-[12px]"
               onClick={() => setCreating((v) => !v)}
-              title="新建论文笔记"
+              title="新建笔记"
             >
-              <Plus className="size-3" />
-              新建
+              <Plus className="size-3.5" strokeWidth={1.75} />
             </Button>
           )}
         </div>
 
-        <div className="flex items-center gap-1">
-          <div className="inline-flex rounded-md border border-border bg-card p-0.5 text-[11px]">
+        <div className="flex shrink-0 items-center gap-1">
+          {/* Typora-style 2-mode toggle: Live WYSIWYG vs Source */}
+          <div className="inline-flex rounded-md bg-muted/80 p-0.5 text-[11px]">
             {(
               [
+                ["live", "实时"],
                 ["source", "源码"],
-                ["split", "分栏"],
-                ["preview", "预览"],
               ] as const
             ).map(([k, label]) => (
               <button
                 key={k}
                 type="button"
                 onClick={() => setMode(k)}
-                className={
+                className={cn(
+                  "cursor-pointer rounded-sm px-2 py-0.5 transition-colors duration-150",
                   mode === k
-                    ? "rounded-sm bg-muted px-2 py-0.5 font-medium text-foreground"
-                    : "rounded-sm px-2 py-0.5 text-muted-foreground hover:text-foreground"
-                }
+                    ? "bg-card font-medium text-foreground shadow-[inset_0_0_0_1px_var(--color-border)]"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
               >
                 {label}
               </button>
@@ -287,30 +316,34 @@ export function NoteEditorPane({
 
           {activeNoteId && (
             <>
-              <Button
-                size="sm"
-                variant="primary"
-                className="h-7 px-2 text-[11px]"
-                disabled={!dirty || saveMutation.isPending}
-                onClick={() => saveMutation.mutate()}
-              >
-                <Save className="size-3" />
-                {saveMutation.isPending ? "保存中" : "保存"}
-              </Button>
+              {dirty && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  className="h-7 px-2 text-[11px]"
+                  disabled={saveMutation.isPending}
+                  onClick={() => saveMutation.mutate()}
+                >
+                  <Save className="size-3" strokeWidth={1.75} />
+                  {saveMutation.isPending ? "保存中" : "保存"}
+                </Button>
+              )}
               <a
                 href={`/api/v1/notes/${activeNoteId}/export`}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
-                title="导出 .md"
+                className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                title="导出 Markdown"
+                aria-label="导出 Markdown"
               >
-                <Download className="size-3" />
+                <Download className="size-3.5" strokeWidth={1.75} />
               </a>
-              {compact && (
+              {(compact || embedded) && (
                 <Link
                   to={`/notes/${activeNoteId}`}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
-                  title="全屏打开笔记"
+                  className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  title="独立标签页打开"
+                  aria-label="独立标签页打开"
                 >
-                  <ExternalLink className="size-3" />
+                  <ExternalLink className="size-3.5" strokeWidth={1.75} />
                 </Link>
               )}
             </>
@@ -322,13 +355,19 @@ export function NoteEditorPane({
       {creating && (
         <div className="flex items-center gap-2 border-b border-border bg-background px-3 py-2">
           <Input
+            autoFocus
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
-            placeholder="输入新笔记标题（如：公式推导与消融记录）"
+            onKeyDown={(e) => {
+              if (e.key === "Enter") createMutation.mutate(newTitle);
+              if (e.key === "Escape") setCreating(false);
+            }}
+            placeholder="新笔记标题"
             className="h-7 text-[12px]"
           />
           <Button
             size="sm"
+            variant="primary"
             className="h-7 shrink-0 px-2.5 text-[12px]"
             disabled={createMutation.isPending}
             onClick={() => createMutation.mutate(newTitle)}
@@ -350,17 +389,23 @@ export function NoteEditorPane({
       {renaming && activeNote && (
         <div className="flex items-center gap-2 border-b border-border bg-background px-3 py-2">
           <Input
+            autoFocus
             value={renameTitle}
             onChange={(e) => setRenameTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && renameTitle.trim()) renameMutation.mutate(renameTitle);
+              if (e.key === "Escape") setRenaming(false);
+            }}
             className="h-7 text-[12px]"
           />
           <Button
             size="sm"
+            variant="primary"
             className="h-7 shrink-0 px-2.5 text-[12px]"
             disabled={!renameTitle.trim() || renameMutation.isPending}
             onClick={() => renameMutation.mutate(renameTitle)}
           >
-            确认改名
+            确认
           </Button>
           <Button
             size="sm"
@@ -377,7 +422,7 @@ export function NoteEditorPane({
       {conflictMsg && (
         <div className="flex items-center justify-between gap-2 border-b border-border bg-highlight-soft px-3 py-2 text-[12px] text-warning">
           <span className="flex items-center gap-1.5">
-            <AlertTriangle className="size-3.5 shrink-0" />
+            <AlertTriangle className="size-3.5 shrink-0" strokeWidth={1.75} />
             {conflictMsg}
           </span>
           <Button
@@ -386,60 +431,58 @@ export function NoteEditorPane({
             className="h-6 shrink-0 px-2 text-[11px]"
             onClick={() => void noteQuery.refetch()}
           >
-            <RefreshCw className="size-3" />
+            <RefreshCw className="size-3" strokeWidth={1.75} />
             重新加载
           </Button>
         </div>
       )}
 
-      {/* Main editor / preview body */}
+      {/* Main single-pane body */}
       {!activeNoteId ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-[13px] text-muted-foreground">
-          <p>当前论文尚无个人 Markdown 笔记。</p>
+          <p>还没有笔记</p>
           {docId && (
-            <Button size="sm" onClick={() => setCreating(true)}>
-              <Plus className="size-3.5" />
-              新建第一份笔记
+            <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
+              <Plus className="size-3.5" strokeWidth={1.75} />
+              新建笔记
             </Button>
           )}
         </div>
       ) : noteQuery.isPending ? (
-        <p className="p-6 text-center text-[12px] text-muted-foreground">正在读取磁盘笔记...</p>
+        <div className="animate-pulse space-y-3 p-5">
+          <div className="h-4 w-1/2 rounded bg-muted" />
+          <div className="h-3 w-full rounded bg-muted/70" />
+          <div className="h-3 w-5/6 rounded bg-muted/70" />
+        </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex min-h-0 flex-1 divide-x divide-border">
-            {(mode === "source" || mode === "split") && (
-              <div className={mode === "split" ? "min-w-0 flex-1 overflow-hidden" : "min-w-0 flex-1 overflow-hidden"}>
-                <CodeMirrorEditor
-                  value={body}
-                  onChange={(val) => {
-                    setBody(val);
-                    setDirty(true);
-                    setStatusMsg(null);
-                  }}
-                  onSaveShortcut={() => {
-                    if (dirty && !saveMutation.isPending) saveMutation.mutate();
-                  }}
-                />
-              </div>
-            )}
-            {(mode === "preview" || mode === "split") && (
-              <div className="min-w-0 flex-1 overflow-y-auto bg-background px-4 py-3">
-                <MarkdownRenderer content={body || "_（空白笔记）_"} />
-              </div>
-            )}
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <CodeMirrorEditor
+              value={body}
+              livePreview={mode === "live"}
+              onChange={(val) => {
+                setBody(val);
+                setDirty(true);
+                setStatusMsg(null);
+              }}
+              onSaveShortcut={() => {
+                if (dirty && !saveMutation.isPending) saveMutation.mutate();
+              }}
+            />
           </div>
 
-          {/* Footer status bar */}
-          <div className="flex items-center justify-between gap-2 border-t border-border bg-surface px-3 py-1.5 text-[11px] text-muted-foreground">
+          {/* Clean footer status bar — no internal file paths */}
+          <div className="flex items-center justify-between gap-2 border-t border-border bg-surface/60 px-3 py-1.5 text-[11px] text-muted-foreground">
             <div className="flex min-w-0 items-center gap-2">
-              {activeNote && (
-                <span className="truncate font-mono" title={activeNote.file_rel_path}>
-                  {activeNote.file_rel_path}
-                </span>
+              {dirty ? (
+                <Badge variant="warning" className="text-[10px]">
+                  未保存
+                </Badge>
+              ) : statusMsg ? (
+                <span className="text-foreground">{statusMsg}</span>
+              ) : (
+                <span className="text-subtle-foreground">⌘S / Ctrl+S 保存</span>
               )}
-              {dirty && <Badge variant="warning" className="text-[10px]">未保存</Badge>}
-              {statusMsg && <span className="text-foreground">{statusMsg}</span>}
             </div>
             {activeNote && (
               <div className="flex shrink-0 items-center gap-1">
@@ -449,9 +492,9 @@ export function NoteEditorPane({
                     setRenameTitle(activeNote.title);
                     setRenaming(true);
                   }}
-                  className="inline-flex items-center gap-0.5 rounded-sm px-1.5 py-0.5 hover:bg-muted hover:text-foreground"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-sm px-1.5 py-0.5 transition-colors hover:bg-muted hover:text-foreground"
                 >
-                  <Pencil className="size-3" />
+                  <Pencil className="size-3" strokeWidth={1.75} />
                   重命名
                 </button>
                 <button
@@ -461,9 +504,9 @@ export function NoteEditorPane({
                       deleteMutation.mutate(activeNote.id);
                     }
                   }}
-                  className="inline-flex items-center gap-0.5 rounded-sm px-1.5 py-0.5 text-destructive hover:bg-muted"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-sm px-1.5 py-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
                 >
-                  <Trash2 className="size-3" />
+                  <Trash2 className="size-3" strokeWidth={1.75} />
                   删除
                 </button>
               </div>
