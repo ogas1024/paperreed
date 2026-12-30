@@ -75,7 +75,8 @@ export function SetupPage() {
             minLength={3}
             autoFocus
             autoComplete="username"
-            className="h-9"
+            aria-invalid={error ? true : undefined}
+            className="h-10 px-3 text-[14px]"
           />
         </label>
 
@@ -90,13 +91,14 @@ export function SetupPage() {
               required
               minLength={8}
               autoComplete="new-password"
-              className="h-9 pr-9"
+              aria-invalid={error ? true : undefined}
+              className="h-10 pl-3 pr-10 text-[14px]"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "隐藏密码" : "显示密码"}
-              className="absolute inset-y-0 right-0 flex w-9 cursor-pointer items-center justify-center text-subtle-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:text-foreground"
+              className="absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center text-subtle-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:text-foreground"
             >
               {showPassword ? (
                 <EyeOff className="size-4" strokeWidth={1.75} />
@@ -116,7 +118,8 @@ export function SetupPage() {
             required
             minLength={8}
             autoComplete="new-password"
-            className="h-9"
+            aria-invalid={error ? true : undefined}
+            className="h-10 px-3 text-[14px]"
           />
         </label>
 
@@ -125,15 +128,15 @@ export function SetupPage() {
           variant="primary"
           size="lg"
           disabled={submitting}
-          className="mt-2 w-full"
+          className="mt-2 h-10 w-full"
         >
           {submitting ? "初始化中…" : "创建并进入"}
         </Button>
 
-        <div className="min-h-[44px]" role="alert" aria-live="polite">
+        <div className="min-h-[24px] pt-0.5" role="alert" aria-live="polite">
           {error && (
-            <p className="flex items-start gap-2 rounded-md border border-destructive/25 bg-destructive/5 px-3 py-2 text-[12px] leading-snug text-destructive">
-              <AlertCircle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.75} />
+            <p className="flex items-center gap-1.5 text-[13px] leading-snug text-destructive">
+              <AlertCircle className="size-3.5 shrink-0" strokeWidth={1.75} />
               <span>{error}</span>
             </p>
           )}

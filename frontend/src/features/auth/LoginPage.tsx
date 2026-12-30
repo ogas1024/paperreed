@@ -45,11 +45,11 @@ interface AuthEditorialLayoutProps {
 
 export function AuthEditorialLayout({ title, children }: AuthEditorialLayoutProps) {
   return (
-    <main className="grid min-h-screen w-full bg-background text-foreground lg:grid-cols-[1.08fr_0.92fr]">
-      <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-border bg-surface px-12 py-10 lg:flex xl:px-16">
+    <main className="grid min-h-screen w-full bg-background text-foreground lg:grid-cols-[0.82fr_1.18fr]">
+      <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-border bg-surface px-10 py-9 lg:flex xl:px-12">
         <div className="relative z-10 flex items-center gap-2.5 text-foreground">
           <BrandMark />
-          <span className="font-serif text-[19px] font-semibold tracking-[-0.015em]">
+          <span className="font-serif text-[18px] font-semibold tracking-[-0.015em]">
             PaperReed
           </span>
         </div>
@@ -59,15 +59,15 @@ export function AuthEditorialLayout({ title, children }: AuthEditorialLayoutProp
             src={editorialIllustration}
             alt=""
             aria-hidden="true"
-            className="pointer-events-none max-h-[76vh] w-full max-w-[540px] select-none object-contain"
+            className="pointer-events-none max-h-[60vh] w-full max-w-[390px] select-none object-contain"
           />
         </div>
 
         <div className="h-6" aria-hidden="true" />
       </aside>
 
-      <section className="flex min-h-screen flex-col justify-center px-6 py-12 sm:px-10 lg:px-14">
-        <div className="mx-auto w-full max-w-[340px]">
+      <section className="flex min-h-screen flex-col justify-center px-6 py-12 sm:px-10 lg:px-20">
+        <div className="mx-auto w-full max-w-[380px]">
           <div className="mb-8 flex items-center gap-2.5 text-foreground lg:hidden">
             <BrandMark />
             <span className="font-serif text-[19px] font-semibold tracking-[-0.015em]">
@@ -75,11 +75,11 @@ export function AuthEditorialLayout({ title, children }: AuthEditorialLayoutProp
             </span>
           </div>
 
-          <h1 className="font-serif text-[26px] font-semibold leading-tight tracking-[-0.02em] text-foreground">
+          <h1 className="font-serif text-[28px] font-semibold leading-tight tracking-[-0.02em] text-foreground">
             {title}
           </h1>
 
-          <div className="mt-7">{children}</div>
+          <div className="mt-8">{children}</div>
         </div>
       </section>
     </main>
@@ -131,7 +131,8 @@ export function LoginPage() {
             required
             autoFocus
             autoComplete="username"
-            className="h-9"
+            aria-invalid={error ? true : undefined}
+            className="h-10 px-3 text-[14px]"
           />
         </label>
 
@@ -144,13 +145,14 @@ export function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               required
               autoComplete="current-password"
-              className="h-9 pr-9"
+              aria-invalid={error ? true : undefined}
+              className="h-10 pl-3 pr-10 text-[14px]"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "隐藏密码" : "显示密码"}
-              className="absolute inset-y-0 right-0 flex w-9 cursor-pointer items-center justify-center text-subtle-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:text-foreground"
+              className="absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center text-subtle-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:text-foreground"
             >
               {showPassword ? (
                 <EyeOff className="size-4" strokeWidth={1.75} />
@@ -166,15 +168,15 @@ export function LoginPage() {
           variant="primary"
           size="lg"
           disabled={submitting}
-          className="mt-2 w-full"
+          className="mt-2 h-10 w-full"
         >
           {submitting ? "登录中…" : "登录"}
         </Button>
 
-        <div className="min-h-[44px]" role="alert" aria-live="polite">
+        <div className="min-h-[24px] pt-0.5" role="alert" aria-live="polite">
           {error && (
-            <p className="flex items-start gap-2 rounded-md border border-destructive/25 bg-destructive/5 px-3 py-2 text-[12px] leading-snug text-destructive">
-              <AlertCircle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.75} />
+            <p className="flex items-center gap-1.5 text-[13px] leading-snug text-destructive">
+              <AlertCircle className="size-3.5 shrink-0" strokeWidth={1.75} />
               <span>{error}</span>
             </p>
           )}
