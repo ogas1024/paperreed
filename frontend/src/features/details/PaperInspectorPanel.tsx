@@ -35,6 +35,27 @@ interface PaperInspectorPanelProps {
 const PROPERTY_INPUT_CLASS =
   "w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-[13px] text-foreground placeholder:text-subtle-foreground transition-colors duration-150 hover:bg-surface/80 focus:border-border-strong focus:bg-card focus:outline-none";
 
+function suggestAcademicCitationKey(authorsText: string, year: string, title: string): string {
+  const firstAuthor = authorsText
+    .split(/[,，]/)
+    .map((a) => a.trim())
+    .find(Boolean);
+  let authorToken = "paper";
+  if (firstAuthor) {
+    const parts = firstAuthor.split(/\s+/);
+    const surname = parts[parts.length - 1] ?? firstAuthor;
+    const ascii = surname.replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+    if (ascii) authorToken = ascii.slice(0, 20);
+  }
+  const yearToken = /^\d{4}$/.test(year.trim()) ? year.trim() : "nd";
+  const stop = new Set(["the", "and", "for", "with", "from", "into", "using", "via", "based"]);
+  const words = (title.match(/[A-Za-z0-9]+/g) ?? [])
+    .map((w) => w.toLowerCase())
+    .filter((w) => w.length >= 3);
+  const titleToken = (words.find((w) => !stop.has(w)) ?? "doc").slice(0, 16);
+  return `${authorToken}${yearToken}${titleToken}`;
+}
+
 export function PaperInspectorPanel({
   docId,
   mode = "inspector",
@@ -61,6 +82,7 @@ export function PaperInspectorPanel({
   const [ccfRank, setCcfRank] = useState("");
   const [doi, setDoi] = useState("");
   const [arxivId, setArxivId] = useState("");
+  const [citationKey, setCitationKey] = useState("");
   const [quickNote, setQuickNote] = useState("");
   const [links, setLinks] = useState<LinkItem[]>([]);
 
@@ -115,6 +137,7 @@ export function PaperInspectorPanel({
     setCcfRank(d.ccf_rank ?? "");
     setDoi(d.doi ?? "");
     setArxivId(d.arxiv_id ?? "");
+    setCitationKey(d.citation_key ?? "");
     setQuickNote(d.quick_note ?? "");
     setLinks(d.links ?? []);
   }
@@ -155,10 +178,24 @@ export function PaperInspectorPanel({
       ccfRank !== (d.ccf_rank ?? "") ||
       doi !== (d.doi ?? "") ||
       arxivId !== (d.arxiv_id ?? "") ||
+      citationKey !== (d.citation_key ?? "") ||
       quickNote !== (d.quick_note ?? "") ||
       JSON.stringify(links) !== origLinks
     );
-  }, [docQuery.data, title, titleZh, authorsText, year, venue, ccfRank, doi, arxivId, quickNote, links]);
+  }, [
+    docQuery.data,
+    title,
+    titleZh,
+    authorsText,
+    year,
+    venue,
+    ccfRank,
+    doi,
+    arxivId,
+    citationKey,
+    quickNote,
+    links,
+  ]);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -181,6 +218,9 @@ export function PaperInspectorPanel({
           ccf_rank: ccfRank.trim() || null,
           doi: doi.trim() || null,
           arxiv_id: arxivId.trim() || null,
+          ...(citationKey.trim() && citationKey.trim() !== docQuery.data.citation_key
+            ? { citation_key: citationKey.trim() }
+            : {}),
           quick_note: quickNote.trim() || null,
           links: links.filter((l) => l.label.trim() && l.url.trim()),
         },
@@ -299,7 +339,7 @@ export function PaperInspectorPanel({
   const showingInlineNote = activeTab === "notes" && activeNoteId !== null;
 
   return (
-    <div className="flex h-full flex-col bg-card">
+    <div className="relative flex h-full flex-col bg-card">
       <input
         ref={attachInputRef}
         type="file"
@@ -459,12 +499,6 @@ export function PaperInspectorPanel({
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto px-5 py-5">
-          {toastMsg && (
-            <div className="mb-4 rounded-md bg-surface px-3 py-1.5 text-[12px] text-foreground">
-              {toastMsg}
-            </div>
-          )}
-
           {/* Title Header — Auto-resizing full title, zero scrollbar */}
           <div className="mb-5 space-y-1">
             {activeTab === "info" ? (
@@ -564,23 +598,42 @@ export function PaperInspectorPanel({
                   >
                     引用键
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(doc.citation_key);
-                      setCopiedKey(true);
-                      window.setTimeout(() => setCopiedKey(false), 1500);
-                    }}
-                    className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[12px] text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
-                    title="用于 BibTeX / LaTeX 引用，点击复制"
-                  >
-                    <span>{doc.citation_key}</span>
-                    {copiedKey ? (
-                      <Check className="size-3 text-success" strokeWidth={1.75} />
-                    ) : (
-                      <Copy className="size-3 opacity-60" strokeWidth={1.75} />
-                    )}
-                  </button>
+                  <div className="flex min-w-0 items-center gap-1">
+                    <input
+                      value={citationKey}
+                      onChange={(e) => setCitationKey(e.target.value.replace(/\s+/g, ""))}
+                      placeholder="例如 cai2023retinexformer"
+                      className={cn(PROPERTY_INPUT_CLASS, "min-w-0 flex-1 font-mono text-[12px]")}
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCitationKey(suggestAcademicCitationKey(authorsText, year, title))
+                      }
+                      className="shrink-0 cursor-pointer rounded p-1 text-subtle-foreground transition-colors hover:bg-surface hover:text-foreground"
+                      title="按作者、年份和标题重新生成标准 BibTeX 引用键"
+                      aria-label="按当前元数据生成引用键"
+                    >
+                      <RefreshCw className="size-3.5" strokeWidth={1.75} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(citationKey || doc.citation_key);
+                        setCopiedKey(true);
+                        window.setTimeout(() => setCopiedKey(false), 1500);
+                      }}
+                      className="shrink-0 cursor-pointer rounded p-1 text-subtle-foreground transition-colors hover:bg-surface hover:text-foreground"
+                      title="复制引用键"
+                      aria-label="复制引用键"
+                    >
+                      {copiedKey ? (
+                        <Check className="size-3.5 text-success" strokeWidth={1.75} />
+                      ) : (
+                        <Copy className="size-3.5" strokeWidth={1.75} />
+                      )}
+                    </button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-[72px_1fr] items-start gap-2 pt-0.5">
                   <span className="pt-1.5 text-[12px] text-subtle-foreground">备注</span>
@@ -766,6 +819,17 @@ export function PaperInspectorPanel({
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Floating Status Toast — Zero Layout Shift */}
+      {toastMsg && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-popover-in pointer-events-none absolute bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-full bg-primary px-3.5 py-1 text-[12px] font-medium text-primary-foreground shadow-popover"
+        >
+          {toastMsg}
         </div>
       )}
     </div>

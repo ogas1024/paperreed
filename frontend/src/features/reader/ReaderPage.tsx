@@ -380,11 +380,11 @@ export function ReaderPage() {
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3">
         <div className="flex min-w-0 items-center gap-2">
           <Link
-            to={`/papers/${doc.id}`}
+            to="/library"
             className="inline-flex shrink-0 items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-3.5" />
-            详情
+            文献库
           </Link>
           <Button
             size="sm"

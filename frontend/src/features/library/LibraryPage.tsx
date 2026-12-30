@@ -11,6 +11,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
+  ArchiveRestore,
   ArrowUpToLine,
   BookOpen,
   Briefcase,
@@ -56,6 +57,7 @@ type CreatingSection = "folder" | "tag" | "project" | null;
 type ContextMenuState =
   | { kind: "doc"; x: number; y: number; doc: components["schemas"]["DocumentDTO"] }
   | { kind: "folder"; x: number; y: number; folder: components["schemas"]["FolderDTO"] }
+  | { kind: "tag"; x: number; y: number; tag: components["schemas"]["TagDTO"] }
   | null;
 type NavView =
   | { kind: "all" }
@@ -308,6 +310,25 @@ export function LibraryPage() {
     onError: (err: Error) => setActionError(err.message),
   });
 
+  const deleteTagMutation = useMutation({
+    mutationFn: async (tagId: string) => {
+      const { error } = await apiClient.DELETE("/api/v1/tags/{tag_id}", {
+        params: { path: { tag_id: tagId } },
+      });
+      if (error) throw new Error("删除标签失败");
+      return tagId;
+    },
+    onSuccess: (deletedId) => {
+      setActionError(null);
+      if (nav.kind === "tag" && nav.tagId === deletedId) {
+        setNav({ kind: "all" });
+      }
+      void queryClient.invalidateQueries({ queryKey: ["tags"] });
+      void queryClient.invalidateQueries({ queryKey: ["documents"] });
+    },
+    onError: (err: Error) => setActionError(err.message),
+  });
+
   const createProjectMutation = useMutation({
     mutationFn: async (name: string) => {
       const { data, error } = await apiClient.POST("/api/v1/projects", {
@@ -357,8 +378,12 @@ export function LibraryPage() {
       if (error || !data) throw new Error("状态变更失败");
       return data;
     },
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       setActionError(null);
+      setSelectedDocIds((prev) => prev.filter((id) => id !== vars.docId));
+      if (inspectedDocId === vars.docId) {
+        setInspectedDocId(null);
+      }
       void queryClient.invalidateQueries({ queryKey: ["documents"] });
       void queryClient.invalidateQueries({ queryKey: ["folders"] });
     },
@@ -371,14 +396,44 @@ export function LibraryPage() {
         params: { path: { doc_id: vars.docId }, query: { impact_token: vars.token } },
       });
       if (error) throw new Error("彻底删除失败");
+      return vars.docId;
     },
-    onSuccess: () => {
+    onSuccess: (deletedDocId) => {
       setPurgeTarget(null);
-      setInspectedDocId(null);
+      setSelectedDocIds((prev) => prev.filter((id) => id !== deletedDocId));
+      if (inspectedDocId === deletedDocId) {
+        setInspectedDocId(null);
+      }
       void queryClient.invalidateQueries({ queryKey: ["documents"] });
       void queryClient.invalidateQueries({ queryKey: ["folders"] });
     },
+    onError: (err: Error) => setActionError(err.message),
   });
+
+  async function handleBatchLifecycle(op: "archive" | "unarchive" | "trash" | "restore") {
+    const ids = visibleSelectedDocIds;
+    if (ids.length === 0) return;
+    try {
+      await Promise.all(
+        ids.map(async (docId) => {
+          const { error } = await apiClient.POST("/api/v1/documents/{doc_id}/lifecycle", {
+            params: { path: { doc_id: docId } },
+            body: { op },
+          });
+          if (error) throw new Error("批量操作失败");
+        }),
+      );
+      setActionError(null);
+      setSelectedDocIds((prev) => prev.filter((id) => !ids.includes(id)));
+      if (inspectedDocId && ids.includes(inspectedDocId)) {
+        setInspectedDocId(null);
+      }
+      void queryClient.invalidateQueries({ queryKey: ["documents"] });
+      void queryClient.invalidateQueries({ queryKey: ["folders"] });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "批量操作失败");
+    }
+  }
 
   async function openDeleteImpact(docId: string) {
     const { data, error } = await apiClient.GET("/api/v1/documents/{doc_id}/delete-impact", {
@@ -519,22 +574,29 @@ export function LibraryPage() {
     };
   }, [contextMenu]);
 
+  useEffect(() => {
+    setSelectedDocIds([]);
+  }, [nav]);
+
   function openContextMenu(
     e: ReactMouseEvent,
     payload:
       | { kind: "doc"; doc: components["schemas"]["DocumentDTO"] }
-      | { kind: "folder"; folder: components["schemas"]["FolderDTO"] },
+      | { kind: "folder"; folder: components["schemas"]["FolderDTO"] }
+      | { kind: "tag"; tag: components["schemas"]["TagDTO"] },
   ) {
     e.preventDefault();
     e.stopPropagation();
     const menuWidth = 200;
-    const menuHeight = payload.kind === "doc" ? 280 : 180;
+    const menuHeight = payload.kind === "doc" ? 280 : payload.kind === "folder" ? 180 : 64;
     const x = Math.min(e.clientX, window.innerWidth - menuWidth - 8);
     const y = Math.min(e.clientY, window.innerHeight - menuHeight - 8);
     if (payload.kind === "doc") {
       setContextMenu({ kind: "doc", x: Math.max(8, x), y: Math.max(8, y), doc: payload.doc });
-    } else {
+    } else if (payload.kind === "folder") {
       setContextMenu({ kind: "folder", x: Math.max(8, x), y: Math.max(8, y), folder: payload.folder });
+    } else {
+      setContextMenu({ kind: "tag", x: Math.max(8, x), y: Math.max(8, y), tag: payload.tag });
     }
   }
 
@@ -769,7 +831,11 @@ export function LibraryPage() {
     [sidebarWidth, rightPaneWidth],
   );
 
-  const docs = docsQuery.data ?? [];
+  const docs = useMemo(() => docsQuery.data ?? [], [docsQuery.data]);
+  const visibleSelectedDocIds = useMemo(() => {
+    const visibleIds = new Set(docs.map((d) => d.id));
+    return selectedDocIds.filter((id) => visibleIds.has(id));
+  }, [docs, selectedDocIds]);
   const folders = foldersQuery.data ?? [];
   const tags = tagsQuery.data ?? [];
   const projects = projectsQuery.data ?? [];
@@ -964,20 +1030,43 @@ export function LibraryPage() {
                 {tags.map((t) => {
                   const active = nav.kind === "tag" && nav.tagId === t.id;
                   return (
-                    <button
+                    <div
                       key={t.id}
-                      type="button"
-                      onClick={() => setNav({ kind: "tag", tagId: t.id })}
+                      onContextMenu={(e) => openContextMenu(e, { kind: "tag", tag: t })}
                       className={cn(
-                        "inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-[12px] transition-colors duration-150",
+                        "group/tag inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] transition-colors duration-150",
                         active
                           ? "bg-primary text-primary-foreground"
                           : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground",
                       )}
                     >
-                      <Tag className="size-2.5 opacity-70" strokeWidth={1.75} />
-                      {t.name}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteTagMutation.mutate(t.id);
+                        }}
+                        title={`删除标签 ${t.name}`}
+                        aria-label={`删除标签 ${t.name}`}
+                        className="relative flex size-3 shrink-0 cursor-pointer items-center justify-center"
+                      >
+                        <Tag
+                          className="size-2.5 opacity-70 transition-opacity group-hover/tag:opacity-0"
+                          strokeWidth={1.75}
+                        />
+                        <X
+                          className="absolute inset-0 m-auto size-3 opacity-0 transition-opacity hover:text-destructive group-hover/tag:opacity-100"
+                          strokeWidth={2}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNav({ kind: "tag", tagId: t.id })}
+                        className="cursor-pointer"
+                      >
+                        {t.name}
+                      </button>
+                    </div>
                   );
                 })}
               </div>
@@ -1085,19 +1174,27 @@ export function LibraryPage() {
         </div>
       </aside>
 
-      {/* Left Sidebar Resize Handle */}
+      {/* Left Sidebar Resize Handle — 1px hairline + centered floating grip pill (zero layout shift) */}
       <div
         role="separator"
         aria-orientation="vertical"
         aria-label="调节左侧栏宽度"
         onMouseDown={(e) => startResize("left", e)}
-        className={cn(
-          "relative w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-right-[3px] before:-left-[3px] before:content-[''] hover:bg-border-strong",
-          resizingEdge === "left" && "bg-foreground/40",
-        )}
-      />
+        className="group relative w-px shrink-0 cursor-col-resize bg-border before:absolute before:inset-y-0 before:-right-1.5 before:-left-1.5 before:z-10 before:content-['']"
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute top-1/2 left-1/2 z-20 h-9 w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full transition-opacity duration-150",
+            resizingEdge === "left"
+              ? "bg-foreground/55 opacity-100"
+              : "bg-border-strong opacity-0 group-hover:opacity-100",
+          )}
+        />
+      </div>
 
       {/* Main Library Area */}
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
       <main className="flex flex-1 flex-col overflow-y-auto px-8 py-6">
         <div className="mx-auto flex w-full max-w-[1040px] flex-1 flex-col gap-5">
           {/* Header Row — Title + Count on left, single solid primary CTA on right */}
@@ -1226,51 +1323,9 @@ export function LibraryPage() {
             </div>
           </div>
 
-          {/* Contextual Batch Bar */}
-          {selectedDocIds.length > 0 && (
-            <div className="flex items-center justify-between rounded-md border border-border bg-surface px-3 py-1.5 text-[12px]">
-              <span className="tabular-nums text-muted-foreground">
-                已选择 <strong className="font-medium text-foreground">{selectedDocIds.length}</strong> 篇文献
-              </span>
-              <div className="flex items-center gap-1.5">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void handleExportCitations(selectedDocIds, "bibtex")}
-                >
-                  <Copy className="size-3.5" strokeWidth={1.75} />
-                  导出引用
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setSelectedDocIds([])}
-                >
-                  取消选择
-                </Button>
-              </div>
-            </div>
-          )}
-
           {dragging && (
             <div className="rounded-lg border border-dashed border-primary bg-surface px-6 py-8 text-center text-[13px] font-medium text-foreground">
               松开鼠标即可批量上传 PDF
-            </div>
-          )}
-          {(uploadError || actionError) && (
-            <div className="flex items-center justify-between rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">
-              <span>{uploadError ?? actionError}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setUploadError(null);
-                  setActionError(null);
-                }}
-                className="cursor-pointer rounded p-0.5 hover:bg-destructive/10"
-                aria-label="关闭错误提示"
-              >
-                <X className="size-3.5" strokeWidth={1.75} />
-              </button>
             </div>
           )}
           {lastBatch && <ImportFeedbackCard batch={lastBatch} onDismiss={() => setLastBatch(null)} />}
@@ -1481,25 +1536,27 @@ export function LibraryPage() {
                       className="flex shrink-0 items-center gap-1 pt-0.5"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <Select
-                        uiSize="sm"
-                        variant="ghost"
-                        value={doc.read_status}
-                        onChange={(e) =>
-                          patchDocMutation.mutate({
-                            docId: doc.id,
-                            patch: {
-                              read_status: e.target.value as "unread" | "to_read" | "reading" | "read",
-                            },
-                          })
-                        }
-                        aria-label="阅读状态"
-                      >
-                        <option value="unread">未读</option>
-                        <option value="to_read">待读</option>
-                        <option value="reading">阅读中</option>
-                        <option value="read">已读</option>
-                      </Select>
+                      {nav.kind !== "trash" && (
+                        <Select
+                          uiSize="sm"
+                          variant="ghost"
+                          value={doc.read_status}
+                          onChange={(e) =>
+                            patchDocMutation.mutate({
+                              docId: doc.id,
+                              patch: {
+                                read_status: e.target.value as "unread" | "to_read" | "reading" | "read",
+                              },
+                            })
+                          }
+                          aria-label="阅读状态"
+                        >
+                          <option value="unread">未读</option>
+                          <option value="to_read">待读</option>
+                          <option value="reading">阅读中</option>
+                          <option value="read">已读</option>
+                        </Select>
+                      )}
 
                       <Link
                         to={`/reader/${doc.id}`}
@@ -1510,24 +1567,25 @@ export function LibraryPage() {
                       </Link>
 
                       {nav.kind === "trash" ? (
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-0.5">
                           <Button
-                            variant="secondary"
+                            variant="ghost"
                             size="sm"
-                            className="h-7 px-2 text-[11px]"
+                            className="h-7 px-2 text-[12px]"
                             onClick={() =>
                               lifecycleMutation.mutate({ docId: doc.id, op: "restore" })
                             }
                           >
-                            <RotateCcw className="size-3" strokeWidth={1.75} />
+                            <RotateCcw className="size-3.5 opacity-75" strokeWidth={1.75} />
                             恢复
                           </Button>
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-7 px-2 text-[11px] text-destructive hover:text-destructive"
+                            className="h-7 px-2 text-[12px] text-destructive hover:bg-destructive/10 hover:text-destructive"
                             onClick={() => void openDeleteImpact(doc.id)}
                           >
+                            <Trash2 className="size-3.5" strokeWidth={1.75} />
                             彻底删除
                           </Button>
                         </div>
@@ -1554,7 +1612,11 @@ export function LibraryPage() {
                               })
                             }
                           >
-                            <Archive className="size-3.5" strokeWidth={1.75} />
+                            {doc.is_archived ? (
+                              <ArchiveRestore className="size-3.5" strokeWidth={1.75} />
+                            ) : (
+                              <Archive className="size-3.5" strokeWidth={1.75} />
+                            )}
                           </Button>
                           <Button
                             variant="ghost"
@@ -1579,6 +1641,96 @@ export function LibraryPage() {
         </div>
       </main>
 
+      {/* Floating Bottom Batch Action Dock — Ergonomic & Zero Layout Shift */}
+      {visibleSelectedDocIds.length > 0 && (
+        <div className="animate-slide-up-in absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-lg border border-border-strong bg-card/95 px-3 py-1.5 text-[12px] shadow-popover backdrop-blur-xs">
+          <span className="tabular-nums pr-1.5 text-muted-foreground">
+            已选 <strong className="font-semibold text-foreground">{visibleSelectedDocIds.length}</strong> 篇
+          </span>
+          <div className="h-4 w-px bg-border" />
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-[12px]"
+            onClick={() => void handleExportCitations(visibleSelectedDocIds, "bibtex")}
+          >
+            <Copy className="size-3.5" strokeWidth={1.75} />
+            导出引用
+          </Button>
+          {nav.kind === "trash" ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-[12px]"
+              onClick={() => void handleBatchLifecycle("restore")}
+            >
+              <RotateCcw className="size-3.5" strokeWidth={1.75} />
+              恢复
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-[12px]"
+                onClick={() =>
+                  void handleBatchLifecycle(nav.kind === "archived" ? "unarchive" : "archive")
+                }
+              >
+                {nav.kind === "archived" ? (
+                  <ArchiveRestore className="size-3.5" strokeWidth={1.75} />
+                ) : (
+                  <Archive className="size-3.5" strokeWidth={1.75} />
+                )}
+                {nav.kind === "archived" ? "取消归档" : "归档"}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-[12px] text-destructive hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => void handleBatchLifecycle("trash")}
+              >
+                <Trash2 className="size-3.5" strokeWidth={1.75} />
+                移入回收站
+              </Button>
+            </>
+          )}
+          <div className="h-4 w-px bg-border" />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="size-6 text-subtle-foreground hover:text-foreground"
+            onClick={() => setSelectedDocIds([])}
+            title="取消选择"
+            aria-label="取消选择"
+          >
+            <X className="size-3.5" strokeWidth={1.75} />
+          </Button>
+        </div>
+      )}
+
+      {/* Floating Error Toast — Zero Layout Shift */}
+      {(uploadError || actionError) && (
+        <div
+          role="alert"
+          className="animate-popover-in absolute right-5 bottom-5 z-30 flex items-center gap-2 rounded-lg border border-destructive/30 bg-card px-3 py-2 text-[12px] text-destructive shadow-popover"
+        >
+          <span>{uploadError ?? actionError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setUploadError(null);
+              setActionError(null);
+            }}
+            className="cursor-pointer rounded p-0.5 hover:bg-destructive/10"
+            aria-label="关闭错误提示"
+          >
+            <X className="size-3.5" strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
+      </div>
+
       {/* Optional Right Column: Paper Inspector (3-column mode, Resizable) */}
       {inspectedDocId && !agentDrawerOpen && (
         <>
@@ -1587,11 +1739,18 @@ export function LibraryPage() {
             aria-orientation="vertical"
             aria-label="调节右侧详情栏宽度"
             onMouseDown={(e) => startResize("right", e)}
-            className={cn(
-              "relative w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-right-[3px] before:-left-[3px] before:content-[''] hover:bg-border-strong",
-              resizingEdge === "right" && "bg-foreground/40",
-            )}
-          />
+            className="group relative w-px shrink-0 cursor-col-resize bg-border before:absolute before:inset-y-0 before:-right-1.5 before:-left-1.5 before:z-10 before:content-['']"
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute top-1/2 left-1/2 z-20 h-9 w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full transition-opacity duration-150",
+                resizingEdge === "right"
+                  ? "bg-foreground/55 opacity-100"
+                  : "bg-border-strong opacity-0 group-hover:opacity-100",
+              )}
+            />
+          </div>
           <aside
             ref={rightAsideRef}
             style={{ width: `${rightPaneWidth}px` }}
@@ -1615,11 +1774,18 @@ export function LibraryPage() {
             aria-orientation="vertical"
             aria-label="调节右侧问答栏宽度"
             onMouseDown={(e) => startResize("right", e)}
-            className={cn(
-              "relative w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-right-[3px] before:-left-[3px] before:content-[''] hover:bg-border-strong",
-              resizingEdge === "right" && "bg-foreground/40",
-            )}
-          />
+            className="group relative w-px shrink-0 cursor-col-resize bg-border before:absolute before:inset-y-0 before:-right-1.5 before:-left-1.5 before:z-10 before:content-['']"
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute top-1/2 left-1/2 z-20 h-9 w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full transition-opacity duration-150",
+                resizingEdge === "right"
+                  ? "bg-foreground/55 opacity-100"
+                  : "bg-border-strong opacity-0 group-hover:opacity-100",
+              )}
+            />
+          </div>
           <aside
             ref={rightAsideRef}
             style={{ width: `${rightPaneWidth}px` }}
@@ -1887,7 +2053,11 @@ export function LibraryPage() {
                     }}
                     className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted"
                   >
-                    <Archive className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+                    {contextMenu.doc.is_archived ? (
+                      <ArchiveRestore className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+                    ) : (
+                      <Archive className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+                    )}
                     {contextMenu.doc.is_archived ? "取消归档" : "归档"}
                   </button>
                   <button
@@ -1905,7 +2075,7 @@ export function LibraryPage() {
                 </>
               )}
             </>
-          ) : (
+          ) : contextMenu.kind === "folder" ? (
             <>
               <button
                 type="button"
@@ -1965,6 +2135,19 @@ export function LibraryPage() {
                 删除文件夹
               </button>
             </>
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                deleteTagMutation.mutate(contextMenu.tag.id);
+                setContextMenu(null);
+              }}
+              className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-destructive transition-colors hover:bg-destructive/10"
+            >
+              <Trash2 className="size-3.5" strokeWidth={1.75} />
+              删除标签
+            </button>
           )}
         </div>
       )}

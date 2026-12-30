@@ -85,6 +85,7 @@ export function SummaryCard({ docId, canGenerate }: SummaryCardProps) {
       setEditing(false);
       setFeedback("已保存");
       void queryClient.invalidateQueries({ queryKey: ["document", docId, "summary"] });
+      window.setTimeout(() => setFeedback(null), 2200);
     },
     onError: (err: Error) => setFeedback(err.message),
   });
@@ -116,6 +117,7 @@ export function SummaryCard({ docId, canGenerate }: SummaryCardProps) {
       void queryClient.invalidateQueries({ queryKey: ["tasks"] });
       void queryClient.invalidateQueries({ queryKey: ["document", docId] });
       void queryClient.invalidateQueries({ queryKey: ["document", docId, "summary"] });
+      window.setTimeout(() => setFeedback(null), 2800);
     },
     onError: (err: Error) => {
       if (err.message === "MANUALLY_EDITED") {
@@ -149,16 +151,15 @@ export function SummaryCard({ docId, canGenerate }: SummaryCardProps) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="relative space-y-4">
       {/* Action strip */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex min-h-7 items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {summary?.source_revision_stale && (
             <Badge variant="warning" className="text-[11px]">
               原文已更新
             </Badge>
           )}
-          {feedback && <span className="text-[12px] text-muted-foreground">{feedback}</span>}
         </div>
 
         <div className="flex items-center gap-1">
@@ -310,6 +311,17 @@ export function SummaryCard({ docId, canGenerate }: SummaryCardProps) {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Floating Feedback Toast — Zero Layout Shift */}
+      {feedback && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-popover-in pointer-events-none fixed bottom-5 left-1/2 z-40 -translate-x-1/2 rounded-full bg-primary px-3.5 py-1 text-[12px] font-medium text-primary-foreground shadow-popover"
+        >
+          {feedback}
         </div>
       )}
 
