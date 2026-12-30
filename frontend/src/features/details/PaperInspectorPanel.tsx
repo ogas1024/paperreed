@@ -420,7 +420,7 @@ export function PaperInspectorPanel({
                     className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-[12px] text-foreground transition-colors hover:bg-muted"
                   >
                     <Maximize2 className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
-                    全页打开
+                    对照 PDF 编辑
                   </Link>
                 )}
                 {onExportCitation && (

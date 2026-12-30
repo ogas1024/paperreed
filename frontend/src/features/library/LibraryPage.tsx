@@ -55,6 +55,7 @@ type CitationFormat = "bibtex" | "citation_key" | "latex_cite" | "gbt7714" | "ie
 type SearchScope = "all" | "metadata" | "fulltext" | "summary" | "notes" | "annotations" | "sessions";
 type CreatingSection = "folder" | "tag" | "project" | null;
 type ReadStatus = "unread" | "to_read" | "reading" | "read";
+type SortOrder = "default" | "year_desc" | "year_asc" | "title_asc";
 type ContextMenuState =
   | { kind: "doc"; x: number; y: number; doc: components["schemas"]["DocumentDTO"] }
   | { kind: "folder"; x: number; y: number; folder: components["schemas"]["FolderDTO"] }
@@ -73,7 +74,7 @@ type NavView =
 const READ_STATUS_META: Record<ReadStatus, { label: string; dotClass: string }> = {
   unread: { label: "未读", dotClass: "bg-border-strong" },
   to_read: { label: "待读", dotClass: "bg-warning/75" },
-  reading: { label: "阅读中", dotClass: "bg-highlight" },
+  reading: { label: "在读", dotClass: "bg-highlight" },
   read: { label: "已读", dotClass: "bg-success" },
 };
 
@@ -102,6 +103,9 @@ export function LibraryPage() {
   const [searchInput, setSearchInput] = useState("");
   const [activeQuery, setActiveQuery] = useState("");
   const [searchScope, setSearchScope] = useState<SearchScope>("all");
+  const [statusFilter, setStatusFilter] = useState<ReadStatus | "all">("all");
+  const [starredOnly, setStarredOnly] = useState(false);
+  const [sortOrder, setSortOrder] = useState<SortOrder>("default");
   const [dragging, setDragging] = useState(false);
   const [arxivModalOpen, setArxivModalOpen] = useState(false);
   const [arxivText, setArxivText] = useState("");
@@ -170,7 +174,7 @@ export function LibraryPage() {
   });
 
   const docsQuery = useQuery({
-    queryKey: ["documents", nav, activeQuery, searchScope],
+    queryKey: ["documents", nav, activeQuery, searchScope, statusFilter, starredOnly],
     queryFn: async () => {
       const { data, error } = await apiClient.GET("/api/v1/documents", {
         params: {
@@ -181,7 +185,8 @@ export function LibraryPage() {
             tag_id: nav.kind === "tag" ? nav.tagId : undefined,
             unclassified: nav.kind === "unclassified" ? true : undefined,
             recent: nav.kind === "recent" ? true : undefined,
-            is_starred: nav.kind === "starred" ? true : undefined,
+            read_status: statusFilter !== "all" ? statusFilter : undefined,
+            is_starred: nav.kind === "starred" || starredOnly ? true : undefined,
             is_archived: nav.kind === "archived",
             trashed: nav.kind === "trash",
             limit: 100,
@@ -584,8 +589,16 @@ export function LibraryPage() {
   }, [contextMenu]);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setActiveQuery(searchInput);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  useEffect(() => {
     setSelectedDocIds([]);
     setStatusMenuDocId(null);
+    if (nav.kind === "starred") setStarredOnly(false);
   }, [nav]);
 
   useEffect(() => {
@@ -860,7 +873,18 @@ export function LibraryPage() {
     [sidebarWidth, rightPaneWidth],
   );
 
-  const docs = useMemo(() => docsQuery.data ?? [], [docsQuery.data]);
+  const docs = useMemo(() => {
+    const items = [...(docsQuery.data ?? [])];
+    if (sortOrder === "year_desc") {
+      items.sort((a, b) => (b.year ?? -1) - (a.year ?? -1) || a.title.localeCompare(b.title));
+    } else if (sortOrder === "year_asc") {
+      items.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999) || a.title.localeCompare(b.title));
+    } else if (sortOrder === "title_asc") {
+      items.sort((a, b) => a.title.localeCompare(b.title));
+    }
+    return items;
+  }, [docsQuery.data, sortOrder]);
+  const hasActiveFilters = Boolean(activeQuery.trim()) || statusFilter !== "all" || starredOnly;
   const visibleSelectedDocIds = useMemo(() => {
     const visibleIds = new Set(docs.map((d) => d.id));
     return selectedDocIds.filter((id) => visibleIds.has(id));
@@ -868,6 +892,125 @@ export function LibraryPage() {
   const folders = foldersQuery.data ?? [];
   const tags = tagsQuery.data ?? [];
   const projects = projectsQuery.data ?? [];
+
+  function renderStatusPill(doc: components["schemas"]["DocumentDTO"]) {
+    const currentStatus = (doc.read_status as ReadStatus) ?? "unread";
+    const meta = READ_STATUS_META[currentStatus] ?? READ_STATUS_META.unread;
+    return (
+      <div className="relative" data-status-menu>
+        <button
+          type="button"
+          onClick={() => setStatusMenuDocId((cur) => (cur === doc.id ? null : doc.id))}
+          className={cn(
+            "inline-flex h-7 w-[64px] cursor-pointer items-center justify-center gap-1.5 rounded-full text-[12px] text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground",
+            statusMenuDocId === doc.id && "bg-muted text-foreground",
+          )}
+          title="点击切换阅读进度"
+          aria-label="切换阅读进度"
+          aria-expanded={statusMenuDocId === doc.id}
+        >
+          <span className={cn("size-1.5 shrink-0 rounded-full", meta.dotClass)} />
+          <span>{meta.label}</span>
+        </button>
+        {statusMenuDocId === doc.id && (
+          <div
+            role="menu"
+            className="animate-popover-in absolute right-0 z-40 mt-1 w-28 rounded-lg border border-border bg-card p-1 shadow-popover"
+          >
+            {(["unread", "to_read", "reading", "read"] as const).map((st) => {
+              const item = READ_STATUS_META[st];
+              const selected = currentStatus === st;
+              return (
+                <button
+                  key={st}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setStatusMenuDocId(null);
+                    if (!selected) {
+                      patchDocMutation.mutate({
+                        docId: doc.id,
+                        patch: { read_status: st },
+                      });
+                    }
+                  }}
+                  className={cn(
+                    "flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-[12px] transition-colors hover:bg-muted",
+                    selected ? "font-medium text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  <span className="flex items-center gap-2">
+                    <span className={cn("size-1.5 rounded-full", item.dotClass)} />
+                    {item.label}
+                  </span>
+                  {selected && <Check className="size-3 text-foreground" strokeWidth={2} />}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderIconActionCluster(doc: components["schemas"]["DocumentDTO"], inspected: boolean) {
+    return (
+      <div
+        className={cn(
+          "flex items-center gap-1.5 border-l border-border/80 pl-2.5 transition-opacity duration-150",
+          inspected
+            ? "opacity-100"
+            : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
+        )}
+      >
+        <Link
+          to={`/reader/${doc.id}`}
+          title="阅读原文"
+          aria-label="阅读原文"
+          className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground active:scale-[0.98]"
+        >
+          <BookOpen className="size-3.5" strokeWidth={1.75} />
+        </Link>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title="导出引用"
+          aria-label="导出引用"
+          onClick={() => void handleExportCitations([doc.id], "bibtex")}
+        >
+          <Copy className="size-3.5" strokeWidth={1.75} />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title={doc.is_archived ? "取消归档" : "归档"}
+          aria-label={doc.is_archived ? "取消归档" : "归档"}
+          onClick={() =>
+            lifecycleMutation.mutate({
+              docId: doc.id,
+              op: doc.is_archived ? "unarchive" : "archive",
+            })
+          }
+        >
+          {doc.is_archived ? (
+            <ArchiveRestore className="size-3.5" strokeWidth={1.75} />
+          ) : (
+            <Archive className="size-3.5" strokeWidth={1.75} />
+          )}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-muted-foreground hover:text-destructive"
+          title="移入回收站"
+          aria-label="移入回收站"
+          onClick={() => lifecycleMutation.mutate({ docId: doc.id, op: "trash" })}
+        >
+          <Trash2 className="size-3.5" strokeWidth={1.75} />
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -1282,80 +1425,170 @@ export function LibraryPage() {
             </div>
           </div>
 
-          {/* Search & View Controls */}
-          <div className="flex flex-wrap items-center gap-2">
-            <form onSubmit={handleSearchSubmit} className="flex flex-1 items-center gap-2">
-              <Select
-                uiSize="md"
-                value={searchScope}
-                onChange={(e) => setSearchScope(e.target.value as SearchScope)}
-                aria-label="检索范围"
-              >
-                <option value="all">全部字段</option>
-                <option value="metadata">元数据</option>
-                <option value="fulltext">原文全文</option>
-                <option value="summary">AI 速览</option>
-                <option value="notes">个人笔记</option>
-                <option value="annotations">批注</option>
-                <option value="sessions">历史会话</option>
-              </Select>
-              <div className="relative flex-1">
-                <Search
-                  className="pointer-events-none absolute top-2 left-2.5 size-4 text-subtle-foreground"
-                  strokeWidth={1.75}
-                />
-                <Input
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="搜索标题、作者、年份、速览或笔记..."
-                  className="h-8 pr-8 pl-8 text-[13px]"
-                />
-                {(searchInput || activeQuery) && (
-                  <button
-                    type="button"
-                    onClick={handleClearSearch}
-                    className="absolute top-1.5 right-2 cursor-pointer rounded p-0.5 text-subtle-foreground hover:bg-muted hover:text-foreground"
-                    aria-label="清除搜索"
-                  >
-                    <X className="size-3.5" strokeWidth={1.75} />
-                  </button>
-                )}
-              </div>
-              <Button type="submit" variant="secondary" size="md">
-                搜索
-              </Button>
-            </form>
+          {/* Search, Filter & Sort Controls */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <form onSubmit={handleSearchSubmit} className="flex flex-1 items-center gap-2">
+                <Select
+                  uiSize="md"
+                  value={searchScope}
+                  onChange={(e) => setSearchScope(e.target.value as SearchScope)}
+                  aria-label="检索范围"
+                >
+                  <option value="all">全部字段</option>
+                  <option value="metadata">元数据</option>
+                  <option value="fulltext">原文全文</option>
+                  <option value="summary">AI 速览</option>
+                  <option value="notes">个人笔记</option>
+                  <option value="annotations">批注</option>
+                  <option value="sessions">历史会话</option>
+                </Select>
+                <div className="relative flex-1">
+                  <Search
+                    className="pointer-events-none absolute top-2 left-2.5 size-4 text-subtle-foreground"
+                    strokeWidth={1.75}
+                  />
+                  <Input
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder="实时搜索标题、作者、年份、速览或笔记..."
+                    className="h-8 pr-8 pl-8 text-[13px]"
+                  />
+                  {(searchInput || activeQuery) && (
+                    <button
+                      type="button"
+                      onClick={handleClearSearch}
+                      className="absolute top-1.5 right-2 cursor-pointer rounded p-0.5 text-subtle-foreground hover:bg-muted hover:text-foreground"
+                      aria-label="清除搜索"
+                    >
+                      <X className="size-3.5" strokeWidth={1.75} />
+                    </button>
+                  )}
+                </div>
+              </form>
 
-            <div className="flex items-center rounded-md bg-surface p-0.5">
-              <button
-                type="button"
-                onClick={() => setViewLayout("detailed")}
-                className={cn(
-                  "cursor-pointer rounded-sm p-1.5 transition-colors duration-150",
-                  viewLayout === "detailed"
-                    ? "bg-card text-foreground shadow-[inset_0_0_0_1px_var(--color-border)]"
-                    : "text-subtle-foreground hover:text-foreground",
-                )}
-                title="列表视图"
-                aria-label="列表视图"
-              >
-                <LayoutGrid className="size-3.5" strokeWidth={1.75} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewLayout("compact")}
-                className={cn(
-                  "cursor-pointer rounded-sm p-1.5 transition-colors duration-150",
-                  viewLayout === "compact"
-                    ? "bg-card text-foreground shadow-[inset_0_0_0_1px_var(--color-border)]"
-                    : "text-subtle-foreground hover:text-foreground",
-                )}
-                title="表格视图"
-                aria-label="表格视图"
-              >
-                <List className="size-3.5" strokeWidth={1.75} />
-              </button>
+              <div className="flex items-center rounded-md bg-surface p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setViewLayout("detailed")}
+                  className={cn(
+                    "cursor-pointer rounded-sm p-1.5 transition-colors duration-150",
+                    viewLayout === "detailed"
+                      ? "bg-card text-foreground shadow-[inset_0_0_0_1px_var(--color-border)]"
+                      : "text-subtle-foreground hover:text-foreground",
+                  )}
+                  title="列表视图"
+                  aria-label="列表视图"
+                >
+                  <LayoutGrid className="size-3.5" strokeWidth={1.75} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewLayout("compact")}
+                  className={cn(
+                    "cursor-pointer rounded-sm p-1.5 transition-colors duration-150",
+                    viewLayout === "compact"
+                      ? "bg-card text-foreground shadow-[inset_0_0_0_1px_var(--color-border)]"
+                      : "text-subtle-foreground hover:text-foreground",
+                  )}
+                  title="紧凑表格视图"
+                  aria-label="紧凑表格视图"
+                >
+                  <List className="size-3.5" strokeWidth={1.75} />
+                </button>
+              </div>
             </div>
+
+            {/* Quiet Filter & Sort Bar */}
+            {nav.kind !== "trash" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                <div className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      { id: "all", label: "全部" },
+                      { id: "unread", label: "未读" },
+                      { id: "to_read", label: "待读" },
+                      { id: "reading", label: "在读" },
+                      { id: "read", label: "已读" },
+                    ] as const
+                  ).map((item) => {
+                    const active = statusFilter === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setStatusFilter(item.id)}
+                        className={cn(
+                          "inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2.5 transition-colors duration-150",
+                          active
+                            ? "bg-muted font-medium text-foreground"
+                            : "text-muted-foreground hover:bg-surface hover:text-foreground",
+                        )}
+                      >
+                        {item.id !== "all" && (
+                          <span
+                            className={cn(
+                              "size-1.5 rounded-full",
+                              READ_STATUS_META[item.id].dotClass,
+                            )}
+                          />
+                        )}
+                        {item.label}
+                      </button>
+                    );
+                  })}
+
+                  {nav.kind !== "starred" && (
+                    <button
+                      type="button"
+                      onClick={() => setStarredOnly((v) => !v)}
+                      className={cn(
+                        "ml-1 inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2.5 transition-colors duration-150",
+                        starredOnly
+                          ? "bg-highlight-soft font-medium text-foreground"
+                          : "text-muted-foreground hover:bg-surface hover:text-foreground",
+                      )}
+                    >
+                      <Star
+                        className={cn("size-3", starredOnly ? "text-highlight" : "opacity-70")}
+                        strokeWidth={1.75}
+                        fill={starredOnly ? "currentColor" : "none"}
+                      />
+                      仅星标
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchInput("");
+                        setActiveQuery("");
+                        setStatusFilter("all");
+                        setStarredOnly(false);
+                      }}
+                      className="cursor-pointer text-[12px] text-subtle-foreground hover:text-foreground"
+                    >
+                      重置筛选
+                    </button>
+                  )}
+                  <Select
+                    uiSize="sm"
+                    variant="ghost"
+                    value={sortOrder}
+                    onChange={(e) => setSortOrder(e.target.value as SortOrder)}
+                    aria-label="排序方式"
+                  >
+                    <option value="default">默认排序</option>
+                    <option value="year_desc">年份从新到旧</option>
+                    <option value="year_asc">年份从旧到新</option>
+                    <option value="title_asc">标题 A–Z</option>
+                  </Select>
+                </div>
+              </div>
+            )}
           </div>
 
           {dragging && (
@@ -1378,12 +1611,20 @@ export function LibraryPage() {
           ) : docs.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center border-t border-border py-20 text-center">
               <p className="text-[14px] text-muted-foreground">
-                {activeQuery ? `没有找到与“${activeQuery}”匹配的文献` : "当前视图还没有文献"}
+                {hasActiveFilters ? "没有符合当前筛选条件的文献" : "当前视图还没有文献"}
               </p>
               <div className="mt-4">
-                {activeQuery ? (
-                  <Button variant="secondary" size="sm" onClick={handleClearSearch}>
-                    清除搜索条件
+                {hasActiveFilters ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      handleClearSearch();
+                      setStatusFilter("all");
+                      setStarredOnly(false);
+                    }}
+                  >
+                    重置筛选条件
                   </Button>
                 ) : nav.kind !== "trash" && nav.kind !== "archived" ? (
                   <Button variant="primary" size="sm" onClick={() => fileInputRef.current?.click()}>
@@ -1394,21 +1635,22 @@ export function LibraryPage() {
               </div>
             </div>
           ) : viewLayout === "compact" ? (
-            <div className="overflow-x-auto rounded-lg border border-border bg-card">
-              <table className="w-full text-left text-[13px]">
-                <thead className="border-b border-border bg-surface text-[12px] font-medium text-muted-foreground">
+            <div className="overflow-x-auto border-t border-border">
+              <table className="w-full table-fixed text-left text-[13px]">
+                <thead className="border-b border-border text-[11px] font-medium text-subtle-foreground">
                   <tr>
-                    <th className="w-9 px-3 py-2" />
-                    <th className="px-3 py-2 font-medium">标题</th>
-                    <th className="w-44 px-3 py-2 font-medium">年份 / 会议</th>
-                    <th className="w-24 px-3 py-2 font-medium">状态</th>
-                    <th className="w-28 px-3 py-2 text-right font-medium">操作</th>
+                    <th className="w-14 px-2 py-2" />
+                    <th className="px-2 py-2 font-medium">文献</th>
+                    <th className="w-36 px-2 py-2 font-medium">年份 / 会议</th>
+                    {nav.kind !== "trash" && <th className="w-20 px-2 py-2 font-medium">进度</th>}
+                    <th className="w-40 px-2 py-2 text-right font-medium">操作</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {docs.map((doc) => {
                     const checked = selectedDocIds.includes(doc.id);
                     const inspected = inspectedDocId === doc.id;
+                    const firstAuthor = (doc.authors ?? [])[0];
                     return (
                       <tr
                         key={doc.id}
@@ -1416,51 +1658,106 @@ export function LibraryPage() {
                           setAgentDrawerOpen(false);
                           setInspectedDocId(doc.id);
                         }}
+                        onDoubleClick={() => void navigate(`/reader/${doc.id}`)}
                         onContextMenu={(e) => openContextMenu(e, { kind: "doc", doc })}
                         className={cn(
-                          "group cursor-pointer transition-colors duration-150 hover:bg-background",
-                          inspected && "bg-surface/80",
+                          "group cursor-pointer transition-colors duration-150 hover:bg-surface/65",
+                          (checked || inspected) && "bg-surface/85",
                         )}
                       >
-                        <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="checkbox"
-                            className="cursor-pointer accent-primary"
-                            checked={checked}
-                            onChange={(e) => toggleDocSelection(doc.id, e.target.checked)}
-                            aria-label={`选择 ${doc.title}`}
-                          />
-                        </td>
-                        <td className="px-3 py-2.5 font-medium text-foreground">
-                          <span className="hover:underline">{doc.title}</span>
-                        </td>
-                        <td className="tabular-nums px-3 py-2.5 text-[12px] text-muted-foreground">
-                          {[doc.year, doc.venue].filter(Boolean).join(" · ") || "—"}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          {doc.parse_status !== "ready" ? (
-                            <Badge variant={parseBadgeVariant(doc.parse_status)}>
-                              {PARSE_STATUS_LABELS[doc.parse_status] ?? doc.parse_status}
-                            </Badge>
-                          ) : (
-                            <span className="text-[12px] text-subtle-foreground">就绪</span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
-                          <div className="inline-flex items-center gap-2 text-[12px]">
-                            <Link
-                              to={`/reader/${doc.id}`}
-                              className="font-medium text-foreground hover:underline"
-                            >
-                              阅读
-                            </Link>
+                        <td className="px-2 py-2" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              className={cn(
+                                "cursor-pointer accent-primary transition-opacity duration-150",
+                                checked
+                                  ? "opacity-100"
+                                  : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                              )}
+                              checked={checked}
+                              onChange={(e) => toggleDocSelection(doc.id, e.target.checked)}
+                              aria-label={`选择 ${doc.title}`}
+                            />
                             <button
                               type="button"
-                              onClick={() => void handleExportCitations([doc.id], "bibtex")}
-                              className="cursor-pointer text-muted-foreground hover:text-foreground"
+                              onClick={() =>
+                                patchDocMutation.mutate({
+                                  docId: doc.id,
+                                  patch: { is_starred: !doc.is_starred },
+                                })
+                              }
+                              className={cn(
+                                "cursor-pointer transition-opacity duration-150",
+                                doc.is_starred
+                                  ? "text-highlight opacity-100"
+                                  : "text-subtle-foreground opacity-35 hover:text-highlight hover:opacity-100 group-hover:opacity-80",
+                              )}
+                              aria-label={doc.is_starred ? "取消星标" : "星标收藏"}
                             >
-                              引用
+                              <Star
+                                className="size-3.5"
+                                strokeWidth={1.75}
+                                fill={doc.is_starred ? "currentColor" : "none"}
+                              />
                             </button>
+                          </div>
+                        </td>
+                        <td className="px-2 py-2">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="truncate font-medium text-foreground">{doc.title}</span>
+                            {doc.parse_status !== "ready" && (
+                              <Badge
+                                variant={parseBadgeVariant(doc.parse_status)}
+                                className="shrink-0"
+                              >
+                                {PARSE_STATUS_LABELS[doc.parse_status] ?? doc.parse_status}
+                              </Badge>
+                            )}
+                          </div>
+                          {firstAuthor && (
+                            <p className="truncate text-[11px] text-subtle-foreground">
+                              {firstAuthor}
+                              {(doc.authors ?? []).length > 1 ? " 等" : ""}
+                            </p>
+                          )}
+                        </td>
+                        <td className="tabular-nums truncate px-2 py-2 text-[12px] text-muted-foreground">
+                          {[doc.year, doc.venue].filter(Boolean).join(" · ") || "—"}
+                        </td>
+                        {nav.kind !== "trash" && (
+                          <td className="px-2 py-2" onClick={(e) => e.stopPropagation()}>
+                            {renderStatusPill(doc)}
+                          </td>
+                        )}
+                        <td className="px-2 py-2 text-right" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex justify-end">
+                            {nav.kind === "trash" ? (
+                              <div className="flex items-center gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7 px-2 text-[12px]"
+                                  onClick={() =>
+                                    lifecycleMutation.mutate({ docId: doc.id, op: "restore" })
+                                  }
+                                >
+                                  <RotateCcw className="size-3.5 opacity-75" strokeWidth={1.75} />
+                                  恢复
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7 px-2 text-[12px] text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                  onClick={() => void openDeleteImpact(doc.id)}
+                                >
+                                  <Trash2 className="size-3.5" strokeWidth={1.75} />
+                                  彻底删除
+                                </Button>
+                              </div>
+                            ) : (
+                              renderIconActionCluster(doc, inspected)
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1567,13 +1864,13 @@ export function LibraryPage() {
                       </div>
                     </div>
 
-                    {/* Row Actions — Refined Status Pill + Uniform Ghost Icon Actions */}
+                    {/* Row Actions — Aligned Status Pill + Uniform Ghost Icon Actions */}
                     <div
-                      className="flex shrink-0 items-center gap-1.5 pt-0.5"
+                      className="flex shrink-0 items-center gap-2 pt-0.5"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {nav.kind === "trash" ? (
-                        <div className="flex items-center gap-0.5">
+                        <div className="flex items-center gap-1">
                           <Link
                             to={`/reader/${doc.id}`}
                             className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium text-foreground transition-colors duration-150 hover:bg-muted"
@@ -1604,144 +1901,8 @@ export function LibraryPage() {
                         </div>
                       ) : (
                         <>
-                          {/* Compact Status Pill Popover */}
-                          <div className="relative" data-status-menu>
-                            {(() => {
-                              const currentStatus = (doc.read_status as ReadStatus) ?? "unread";
-                              const meta = READ_STATUS_META[currentStatus] ?? READ_STATUS_META.unread;
-                              return (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setStatusMenuDocId((cur) => (cur === doc.id ? null : doc.id))
-                                    }
-                                    className={cn(
-                                      "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground",
-                                      statusMenuDocId === doc.id && "bg-muted text-foreground",
-                                    )}
-                                    title="点击切换阅读进度"
-                                    aria-label="切换阅读进度"
-                                    aria-expanded={statusMenuDocId === doc.id}
-                                  >
-                                    <span
-                                      className={cn("size-1.5 shrink-0 rounded-full", meta.dotClass)}
-                                    />
-                                    <span>{meta.label}</span>
-                                  </button>
-                                  {statusMenuDocId === doc.id && (
-                                    <div
-                                      role="menu"
-                                      className="animate-popover-in absolute right-0 z-40 mt-1 w-28 rounded-lg border border-border bg-card p-1 shadow-popover"
-                                    >
-                                      {(["unread", "to_read", "reading", "read"] as const).map(
-                                        (st) => {
-                                          const item = READ_STATUS_META[st];
-                                          const selected = currentStatus === st;
-                                          return (
-                                            <button
-                                              key={st}
-                                              type="button"
-                                              role="menuitem"
-                                              onClick={() => {
-                                                setStatusMenuDocId(null);
-                                                if (!selected) {
-                                                  patchDocMutation.mutate({
-                                                    docId: doc.id,
-                                                    patch: { read_status: st },
-                                                  });
-                                                }
-                                              }}
-                                              className={cn(
-                                                "flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-[12px] transition-colors hover:bg-muted",
-                                                selected
-                                                  ? "font-medium text-foreground"
-                                                  : "text-muted-foreground",
-                                              )}
-                                            >
-                                              <span className="flex items-center gap-2">
-                                                <span
-                                                  className={cn(
-                                                    "size-1.5 rounded-full",
-                                                    item.dotClass,
-                                                  )}
-                                                />
-                                                {item.label}
-                                              </span>
-                                              {selected && (
-                                                <Check
-                                                  className="size-3 text-foreground"
-                                                  strokeWidth={2}
-                                                />
-                                              )}
-                                            </button>
-                                          );
-                                        },
-                                      )}
-                                    </div>
-                                  )}
-                                </>
-                              );
-                            })()}
-                          </div>
-
-                          {/* Uniform Icon-Only Action Cluster — Revealed on Hover / Focus / Selected */}
-                          <div
-                            className={cn(
-                              "flex items-center gap-0.5 border-l border-border/80 pl-1.5 transition-opacity duration-150",
-                              inspected
-                                ? "opacity-100"
-                                : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
-                            )}
-                          >
-                            <Link
-                              to={`/reader/${doc.id}`}
-                              title="阅读原文"
-                              aria-label="阅读原文"
-                              className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground active:scale-[0.98]"
-                            >
-                              <BookOpen className="size-3.5" strokeWidth={1.75} />
-                            </Link>
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              title="导出引用"
-                              aria-label="导出引用"
-                              onClick={() => void handleExportCitations([doc.id], "bibtex")}
-                            >
-                              <Copy className="size-3.5" strokeWidth={1.75} />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              title={doc.is_archived ? "取消归档" : "归档"}
-                              aria-label={doc.is_archived ? "取消归档" : "归档"}
-                              onClick={() =>
-                                lifecycleMutation.mutate({
-                                  docId: doc.id,
-                                  op: doc.is_archived ? "unarchive" : "archive",
-                                })
-                              }
-                            >
-                              {doc.is_archived ? (
-                                <ArchiveRestore className="size-3.5" strokeWidth={1.75} />
-                              ) : (
-                                <Archive className="size-3.5" strokeWidth={1.75} />
-                              )}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              className="text-muted-foreground hover:text-destructive"
-                              title="移入回收站"
-                              aria-label="移入回收站"
-                              onClick={() =>
-                                lifecycleMutation.mutate({ docId: doc.id, op: "trash" })
-                              }
-                            >
-                              <Trash2 className="size-3.5" strokeWidth={1.75} />
-                            </Button>
-                          </div>
+                          {renderStatusPill(doc)}
+                          {renderIconActionCluster(doc, inspected)}
                         </>
                       )}
                     </div>
@@ -2107,7 +2268,7 @@ export function LibraryPage() {
                 className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted"
               >
                 <Check className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
-                {contextMenu.doc.read_status === "read" ? "标记为阅读中" : "标记为已读"}
+                {contextMenu.doc.read_status === "read" ? "标记为在读" : "标记为已读"}
               </button>
               <button
                 type="button"
