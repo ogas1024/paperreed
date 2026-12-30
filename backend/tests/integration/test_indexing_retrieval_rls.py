@@ -13,7 +13,7 @@ from tests.acceptance.conftest import (
     open_client,
 )
 
-from thesis.core.db import open_tenant_session
+from paperreed.core.db import open_tenant_session
 
 
 def test_pgvector_exact_scan_and_rls_isolation_on_slice2_tables(tmp_path: Path) -> None:

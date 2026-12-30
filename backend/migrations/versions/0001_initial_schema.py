@@ -818,7 +818,7 @@ BEGIN
 END $$;
 
 -- =============================================================================
--- 14. 跨租户调度与运维聚合函数（由 thesis_ops NOLOGIN BYPASSRLS 角色持有）
+-- 14. 跨租户调度与运维聚合函数（由 paperreed_ops NOLOGIN BYPASSRLS 角色持有）
 -- =============================================================================
 CREATE FUNCTION claim_tasks(p_worker text, p_kinds text[], p_limit int)
 RETURNS TABLE (task_id uuid, user_id uuid, fence bigint)
@@ -859,21 +859,21 @@ LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
    GROUP BY kind, status
 $$;
 
--- 若 thesis_ops / thesis_app 角色已由 db init 创建，则自动移交函数属主并授予最小权限
+-- 若 paperreed_ops / paperreed_app 角色已由 db init 创建，则自动移交函数属主并授予最小权限
 DO $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'thesis_ops') THEN
-        ALTER FUNCTION claim_tasks(text, text[], int) OWNER TO thesis_ops;
-        ALTER FUNCTION recover_expired_leases() OWNER TO thesis_ops;
-        ALTER FUNCTION ops_task_stats() OWNER TO thesis_ops;
-        GRANT SELECT, UPDATE ON background_tasks TO thesis_ops;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'paperreed_ops') THEN
+        ALTER FUNCTION claim_tasks(text, text[], int) OWNER TO paperreed_ops;
+        ALTER FUNCTION recover_expired_leases() OWNER TO paperreed_ops;
+        ALTER FUNCTION ops_task_stats() OWNER TO paperreed_ops;
+        GRANT SELECT, UPDATE ON background_tasks TO paperreed_ops;
     END IF;
-    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'thesis_app') THEN
-        GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO thesis_app;
-        GRANT EXECUTE ON FUNCTION app_current_user() TO thesis_app;
-        GRANT EXECUTE ON FUNCTION claim_tasks(text, text[], int) TO thesis_app;
-        GRANT EXECUTE ON FUNCTION recover_expired_leases() TO thesis_app;
-        GRANT EXECUTE ON FUNCTION ops_task_stats() TO thesis_app;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'paperreed_app') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO paperreed_app;
+        GRANT EXECUTE ON FUNCTION app_current_user() TO paperreed_app;
+        GRANT EXECUTE ON FUNCTION claim_tasks(text, text[], int) TO paperreed_app;
+        GRANT EXECUTE ON FUNCTION recover_expired_leases() TO paperreed_app;
+        GRANT EXECUTE ON FUNCTION ops_task_stats() TO paperreed_app;
     END IF;
 END $$;
 """

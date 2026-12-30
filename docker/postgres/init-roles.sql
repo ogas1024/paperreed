@@ -6,18 +6,18 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'thesis_owner') THEN
-        CREATE ROLE thesis_owner LOGIN PASSWORD 'thesis_owner';
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'paperreed_owner') THEN
+        CREATE ROLE paperreed_owner LOGIN PASSWORD 'paperreed_owner';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'thesis_ops') THEN
-        CREATE ROLE thesis_ops NOLOGIN BYPASSRLS;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'paperreed_ops') THEN
+        CREATE ROLE paperreed_ops NOLOGIN BYPASSRLS;
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'thesis_app') THEN
-        CREATE ROLE thesis_app LOGIN PASSWORD 'thesis_app';
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'paperreed_app') THEN
+        CREATE ROLE paperreed_app LOGIN PASSWORD 'paperreed_app';
     END IF;
 END $$;
 
-GRANT CREATE, USAGE ON SCHEMA public TO thesis_owner;
-GRANT USAGE ON SCHEMA public TO thesis_ops, thesis_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE thesis_owner IN SCHEMA public
-    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO thesis_app;
+GRANT CREATE, USAGE ON SCHEMA public TO paperreed_owner;
+GRANT USAGE ON SCHEMA public TO paperreed_ops, paperreed_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE paperreed_owner IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO paperreed_app;

@@ -3,9 +3,9 @@ requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [project]
-name = "thesis-backend"
+name = "paperreed-backend"
 version = "0.1.0"
-description = "Academic Literature Reading Assistant based on RAG and LLMs (Thesis MVP)"
+description = "PaperReed backend for reading and researching academic literature"
 requires-python = ">=3.13,<3.14"
 license = "AGPL-3.0-or-later"
 dependencies = [
@@ -40,10 +40,10 @@ dev = [
 ]
 
 [project.scripts]
-thesis = "thesis.cli.main:app"
+paperreed = "paperreed.cli.main:app"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/thesis"]
+packages = ["src/paperreed"]
 
 [tool.ruff]
 target-version = "py313"
@@ -71,41 +71,41 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.importlinter]
-root_package = "thesis"
+root_package = "paperreed"
 
 [[tool.importlinter.contracts]]
 name = "Modules must not import other modules' internal repo/models"
 type = "forbidden"
 source_modules = [
-    "thesis.modules.identity",
-    "thesis.modules.library",
-    "thesis.modules.parsing",
-    "thesis.modules.anchoring",
-    "thesis.modules.indexing",
-    "thesis.modules.retrieval",
-    "thesis.modules.chat",
-    "thesis.modules.agent",
-    "thesis.modules.projects",
-    "thesis.modules.notes",
-    "thesis.modules.translation",
-    "thesis.modules.tasks",
-    "thesis.modules.evaluation",
+    "paperreed.modules.identity",
+    "paperreed.modules.library",
+    "paperreed.modules.parsing",
+    "paperreed.modules.anchoring",
+    "paperreed.modules.indexing",
+    "paperreed.modules.retrieval",
+    "paperreed.modules.chat",
+    "paperreed.modules.agent",
+    "paperreed.modules.projects",
+    "paperreed.modules.notes",
+    "paperreed.modules.translation",
+    "paperreed.modules.tasks",
+    "paperreed.modules.evaluation",
 ]
 forbidden_modules = [
-    "thesis.api",
-    "thesis.worker",
-    "thesis.cli",
+    "paperreed.api",
+    "paperreed.worker",
+    "paperreed.cli",
 ]
 
 [[tool.importlinter.contracts]]
 name = "Core must not depend on modules or entrypoints"
 type = "forbidden"
-source_modules = ["thesis.core"]
+source_modules = ["paperreed.core"]
 forbidden_modules = [
-    "thesis.modules",
-    "thesis.api",
-    "thesis.worker",
-    "thesis.cli",
+    "paperreed.modules",
+    "paperreed.api",
+    "paperreed.worker",
+    "paperreed.cli",
 ]
 
 [[tool.importlinter.contracts]]
@@ -113,18 +113,18 @@ name = "Cross-module imports must not access identity internals"
 type = "forbidden"
 allow_indirect_imports = true
 source_modules = [
-    "thesis.modules.library",
-    "thesis.modules.parsing",
-    "thesis.modules.tasks",
-    "thesis.modules.anchoring",
-    "thesis.modules.indexing",
-    "thesis.modules.retrieval",
-    "thesis.modules.chat",
-    "thesis.modules.evaluation",
+    "paperreed.modules.library",
+    "paperreed.modules.parsing",
+    "paperreed.modules.tasks",
+    "paperreed.modules.anchoring",
+    "paperreed.modules.indexing",
+    "paperreed.modules.retrieval",
+    "paperreed.modules.chat",
+    "paperreed.modules.evaluation",
 ]
 forbidden_modules = [
-    "thesis.modules.identity.repo",
-    "thesis.modules.identity.models",
+    "paperreed.modules.identity.repo",
+    "paperreed.modules.identity.models",
 ]
 
 [[tool.importlinter.contracts]]
@@ -132,18 +132,18 @@ name = "Cross-module imports must not access library internals"
 type = "forbidden"
 allow_indirect_imports = true
 source_modules = [
-    "thesis.modules.identity",
-    "thesis.modules.parsing",
-    "thesis.modules.tasks",
-    "thesis.modules.anchoring",
-    "thesis.modules.indexing",
-    "thesis.modules.retrieval",
-    "thesis.modules.chat",
-    "thesis.modules.evaluation",
+    "paperreed.modules.identity",
+    "paperreed.modules.parsing",
+    "paperreed.modules.tasks",
+    "paperreed.modules.anchoring",
+    "paperreed.modules.indexing",
+    "paperreed.modules.retrieval",
+    "paperreed.modules.chat",
+    "paperreed.modules.evaluation",
 ]
 forbidden_modules = [
-    "thesis.modules.library.repo",
-    "thesis.modules.library.models",
+    "paperreed.modules.library.repo",
+    "paperreed.modules.library.models",
 ]
 
 [[tool.importlinter.contracts]]
@@ -151,18 +151,18 @@ name = "Cross-module imports must not access parsing internals"
 type = "forbidden"
 allow_indirect_imports = true
 source_modules = [
-    "thesis.modules.identity",
-    "thesis.modules.library",
-    "thesis.modules.tasks",
-    "thesis.modules.anchoring",
-    "thesis.modules.indexing",
-    "thesis.modules.retrieval",
-    "thesis.modules.chat",
-    "thesis.modules.evaluation",
+    "paperreed.modules.identity",
+    "paperreed.modules.library",
+    "paperreed.modules.tasks",
+    "paperreed.modules.anchoring",
+    "paperreed.modules.indexing",
+    "paperreed.modules.retrieval",
+    "paperreed.modules.chat",
+    "paperreed.modules.evaluation",
 ]
 forbidden_modules = [
-    "thesis.modules.parsing.repo",
-    "thesis.modules.parsing.models",
+    "paperreed.modules.parsing.repo",
+    "paperreed.modules.parsing.models",
 ]
 
 [[tool.importlinter.contracts]]
@@ -170,18 +170,18 @@ name = "Cross-module imports must not access tasks internals"
 type = "forbidden"
 allow_indirect_imports = true
 source_modules = [
-    "thesis.modules.identity",
-    "thesis.modules.library",
-    "thesis.modules.parsing",
-    "thesis.modules.anchoring",
-    "thesis.modules.indexing",
-    "thesis.modules.retrieval",
-    "thesis.modules.chat",
-    "thesis.modules.evaluation",
+    "paperreed.modules.identity",
+    "paperreed.modules.library",
+    "paperreed.modules.parsing",
+    "paperreed.modules.anchoring",
+    "paperreed.modules.indexing",
+    "paperreed.modules.retrieval",
+    "paperreed.modules.chat",
+    "paperreed.modules.evaluation",
 ]
 forbidden_modules = [
-    "thesis.modules.tasks.repo",
-    "thesis.modules.tasks.models",
+    "paperreed.modules.tasks.repo",
+    "paperreed.modules.tasks.models",
 ]
 
 [[tool.importlinter.contracts]]
@@ -189,18 +189,18 @@ name = "Cross-module imports must not access indexing internals"
 type = "forbidden"
 allow_indirect_imports = true
 source_modules = [
-    "thesis.modules.identity",
-    "thesis.modules.library",
-    "thesis.modules.parsing",
-    "thesis.modules.tasks",
-    "thesis.modules.anchoring",
-    "thesis.modules.retrieval",
-    "thesis.modules.chat",
-    "thesis.modules.evaluation",
+    "paperreed.modules.identity",
+    "paperreed.modules.library",
+    "paperreed.modules.parsing",
+    "paperreed.modules.tasks",
+    "paperreed.modules.anchoring",
+    "paperreed.modules.retrieval",
+    "paperreed.modules.chat",
+    "paperreed.modules.evaluation",
 ]
 forbidden_modules = [
-    "thesis.modules.indexing.repo",
-    "thesis.modules.indexing.models",
+    "paperreed.modules.indexing.repo",
+    "paperreed.modules.indexing.models",
 ]
 
 [[tool.importlinter.contracts]]
@@ -208,17 +208,17 @@ name = "Cross-module imports must not access retrieval internals"
 type = "forbidden"
 allow_indirect_imports = true
 source_modules = [
-    "thesis.modules.identity",
-    "thesis.modules.library",
-    "thesis.modules.parsing",
-    "thesis.modules.tasks",
-    "thesis.modules.anchoring",
-    "thesis.modules.indexing",
-    "thesis.modules.chat",
-    "thesis.modules.evaluation",
+    "paperreed.modules.identity",
+    "paperreed.modules.library",
+    "paperreed.modules.parsing",
+    "paperreed.modules.tasks",
+    "paperreed.modules.anchoring",
+    "paperreed.modules.indexing",
+    "paperreed.modules.chat",
+    "paperreed.modules.evaluation",
 ]
 forbidden_modules = [
-    "thesis.modules.retrieval.repo",
+    "paperreed.modules.retrieval.repo",
 ]
 
 [[tool.importlinter.contracts]]
@@ -226,18 +226,18 @@ name = "Cross-module imports must not access chat internals"
 type = "forbidden"
 allow_indirect_imports = true
 source_modules = [
-    "thesis.modules.identity",
-    "thesis.modules.library",
-    "thesis.modules.parsing",
-    "thesis.modules.tasks",
-    "thesis.modules.anchoring",
-    "thesis.modules.indexing",
-    "thesis.modules.retrieval",
-    "thesis.modules.evaluation",
+    "paperreed.modules.identity",
+    "paperreed.modules.library",
+    "paperreed.modules.parsing",
+    "paperreed.modules.tasks",
+    "paperreed.modules.anchoring",
+    "paperreed.modules.indexing",
+    "paperreed.modules.retrieval",
+    "paperreed.modules.evaluation",
 ]
 forbidden_modules = [
-    "thesis.modules.chat.repo",
-    "thesis.modules.chat.models",
+    "paperreed.modules.chat.repo",
+    "paperreed.modules.chat.models",
 ]
 
 [[tool.importlinter.contracts]]
@@ -245,18 +245,18 @@ name = "Cross-module imports must not access evaluation internals"
 type = "forbidden"
 allow_indirect_imports = true
 source_modules = [
-    "thesis.modules.identity",
-    "thesis.modules.library",
-    "thesis.modules.parsing",
-    "thesis.modules.tasks",
-    "thesis.modules.anchoring",
-    "thesis.modules.indexing",
-    "thesis.modules.retrieval",
-    "thesis.modules.chat",
+    "paperreed.modules.identity",
+    "paperreed.modules.library",
+    "paperreed.modules.parsing",
+    "paperreed.modules.tasks",
+    "paperreed.modules.anchoring",
+    "paperreed.modules.indexing",
+    "paperreed.modules.retrieval",
+    "paperreed.modules.chat",
 ]
 forbidden_modules = [
-    "thesis.modules.evaluation.repo",
-    "thesis.modules.evaluation.models",
+    "paperreed.modules.evaluation.repo",
+    "paperreed.modules.evaluation.models",
 ]
 
 [[tool.importlinter.contracts]]
@@ -264,19 +264,19 @@ name = "Cross-module imports must not access anchoring internals"
 type = "forbidden"
 allow_indirect_imports = true
 source_modules = [
-    "thesis.modules.identity",
-    "thesis.modules.library",
-    "thesis.modules.parsing",
-    "thesis.modules.tasks",
-    "thesis.modules.indexing",
-    "thesis.modules.retrieval",
-    "thesis.modules.chat",
-    "thesis.modules.notes",
-    "thesis.modules.evaluation",
+    "paperreed.modules.identity",
+    "paperreed.modules.library",
+    "paperreed.modules.parsing",
+    "paperreed.modules.tasks",
+    "paperreed.modules.indexing",
+    "paperreed.modules.retrieval",
+    "paperreed.modules.chat",
+    "paperreed.modules.notes",
+    "paperreed.modules.evaluation",
 ]
 forbidden_modules = [
-    "thesis.modules.anchoring.repo",
-    "thesis.modules.anchoring.models",
+    "paperreed.modules.anchoring.repo",
+    "paperreed.modules.anchoring.models",
 ]
 
 [[tool.importlinter.contracts]]
@@ -284,20 +284,20 @@ name = "Cross-module imports must not access notes internals"
 type = "forbidden"
 allow_indirect_imports = true
 source_modules = [
-    "thesis.modules.identity",
-    "thesis.modules.library",
-    "thesis.modules.parsing",
-    "thesis.modules.tasks",
-    "thesis.modules.anchoring",
-    "thesis.modules.indexing",
-    "thesis.modules.retrieval",
-    "thesis.modules.chat",
-    "thesis.modules.translation",
-    "thesis.modules.evaluation",
+    "paperreed.modules.identity",
+    "paperreed.modules.library",
+    "paperreed.modules.parsing",
+    "paperreed.modules.tasks",
+    "paperreed.modules.anchoring",
+    "paperreed.modules.indexing",
+    "paperreed.modules.retrieval",
+    "paperreed.modules.chat",
+    "paperreed.modules.translation",
+    "paperreed.modules.evaluation",
 ]
 forbidden_modules = [
-    "thesis.modules.notes.repo",
-    "thesis.modules.notes.models",
+    "paperreed.modules.notes.repo",
+    "paperreed.modules.notes.models",
 ]
 
 [[tool.importlinter.contracts]]
@@ -305,18 +305,18 @@ name = "Cross-module imports must not access translation internals"
 type = "forbidden"
 allow_indirect_imports = true
 source_modules = [
-    "thesis.modules.identity",
-    "thesis.modules.library",
-    "thesis.modules.parsing",
-    "thesis.modules.tasks",
-    "thesis.modules.anchoring",
-    "thesis.modules.indexing",
-    "thesis.modules.retrieval",
-    "thesis.modules.chat",
-    "thesis.modules.notes",
-    "thesis.modules.evaluation",
+    "paperreed.modules.identity",
+    "paperreed.modules.library",
+    "paperreed.modules.parsing",
+    "paperreed.modules.tasks",
+    "paperreed.modules.anchoring",
+    "paperreed.modules.indexing",
+    "paperreed.modules.retrieval",
+    "paperreed.modules.chat",
+    "paperreed.modules.notes",
+    "paperreed.modules.evaluation",
 ]
 forbidden_modules = [
-    "thesis.modules.translation.repo",
-    "thesis.modules.translation.models",
+    "paperreed.modules.translation.repo",
+    "paperreed.modules.translation.models",
 ]

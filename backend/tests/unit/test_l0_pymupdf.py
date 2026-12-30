@@ -6,8 +6,8 @@ from typing import Any
 import pymupdf as fitz  # type: ignore[import-untyped]
 import pytest
 
-from thesis.core.storage import DomainError
-from thesis.modules.parsing.l0_pymupdf import L0PyMuPdfParser
+from paperreed.core.storage import DomainError
+from paperreed.modules.parsing.l0_pymupdf import L0PyMuPdfParser
 
 
 def _build_two_column_pdf(path: Path) -> None:

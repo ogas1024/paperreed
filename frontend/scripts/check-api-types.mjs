@@ -9,7 +9,7 @@ if (!fs.existsSync(generatedPath)) {
   process.exit(1);
 }
 
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "thesis-api-check-"));
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "paperreed-api-check-"));
 const tmpOut = path.join(tmpDir, "schema.d.ts");
 try {
   execFileSync(

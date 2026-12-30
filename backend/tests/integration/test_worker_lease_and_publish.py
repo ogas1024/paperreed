@@ -8,7 +8,7 @@ from uuid import UUID
 from sqlalchemy import create_engine, text
 from tests.acceptance.conftest import build_live_env, login_client, make_sample_pdf_bytes
 
-from thesis.core.storage import utc_now
+from paperreed.core.storage import utc_now
 
 
 def test_worker_expired_lease_recovery_and_stale_fence_publish(tmp_path: Path) -> None:

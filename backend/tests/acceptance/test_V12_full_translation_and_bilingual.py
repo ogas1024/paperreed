@@ -10,16 +10,20 @@ from tests.acceptance.conftest import (
     FakeModelGateway,
     LiveEnv,
     _ensure_migrated_and_clean,
+    _paperreed_app_url,
     _super_db_url,
-    _thesis_app_url,
     make_multipage_pdf_bytes,
     open_client,
 )
 
-from thesis.api.app import create_app
-from thesis.core.config import Settings
-from thesis.core.model_gateway import ChatCompletionResult, GatewayCredentials, ModelPromptRequest
-from thesis.worker.main import WorkerRunner
+from paperreed.api.app import create_app
+from paperreed.core.config import Settings
+from paperreed.core.model_gateway import (
+    ChatCompletionResult,
+    GatewayCredentials,
+    ModelPromptRequest,
+)
+from paperreed.worker.main import WorkerRunner
 
 
 class TranslationFakeGateway(FakeModelGateway):
@@ -105,7 +109,7 @@ async def test_V12_full_translation_resume_reuse_zh_anchor_export_and_isolation(
     gateway = TranslationFakeGateway()
     settings = Settings(
         APP_ENV="test",
-        DATABASE_URL=_thesis_app_url(super_url),
+        DATABASE_URL=_paperreed_app_url(super_url),
         DATA_DIR=tmp_path / "data",
         APP_MASTER_KEY="slice5-v12-master-key",
         APP_SESSION_SECRET="slice5-v12-session-secret",

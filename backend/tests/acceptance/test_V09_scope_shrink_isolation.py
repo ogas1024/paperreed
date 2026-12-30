@@ -15,8 +15,12 @@ from tests.acceptance.conftest import (
     make_sample_pdf_bytes,
 )
 
-from thesis.core.model_gateway import ChatCompletionResult, GatewayCredentials, ModelPromptRequest
-from thesis.modules.chat.prompt_assembler import STANDARD_INSUFFICIENT_PREFIX
+from paperreed.core.model_gateway import (
+    ChatCompletionResult,
+    GatewayCredentials,
+    ModelPromptRequest,
+)
+from paperreed.modules.chat.prompt_assembler import STANDARD_INSUFFICIENT_PREFIX
 
 
 def _drain_worker(env: LiveEnv) -> None:

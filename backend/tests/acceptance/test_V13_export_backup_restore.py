@@ -9,8 +9,8 @@ from sqlalchemy import create_engine, text
 from tests.acceptance.conftest import (
     FakeModelGateway,
     _ensure_migrated_and_clean,
+    _paperreed_app_url,
     _super_db_url,
-    _thesis_app_url,
     make_sample_pdf_bytes,
     open_client,
 )
@@ -19,16 +19,16 @@ from tests.acceptance.test_V12_full_translation_and_bilingual import (
     _login,
 )
 
-from thesis.api.app import create_app
-from thesis.core.backup import (
+from paperreed.api.app import create_app
+from paperreed.core.backup import (
     _decompress_tar_zst,
     create_backup,
     restore_backup,
     set_maintenance_mode,
 )
-from thesis.core.config import Settings
-from thesis.core.storage import DomainError
-from thesis.worker.main import WorkerRunner
+from paperreed.core.config import Settings
+from paperreed.core.storage import DomainError
+from paperreed.worker.main import WorkerRunner
 
 SENTINEL_API_KEY = "sk-SENTINEL-V13-NEVER-LEAK-987654321"
 SENTINEL_HINT = "987654321"
@@ -71,7 +71,7 @@ async def test_V13_session_export_sanitized_backup_and_isolated_restore(tmp_path
     gateway.fail_last_block_once = False
     settings = Settings(
         APP_ENV="test",
-        DATABASE_URL=_thesis_app_url(super_url),
+        DATABASE_URL=_paperreed_app_url(super_url),
         DATABASE_MIGRATION_URL=super_url,
         DATA_DIR=src_data_dir,
         APP_MASTER_KEY="slice5-v13-src-master-key",
@@ -285,7 +285,7 @@ async def test_V13_session_export_sanitized_backup_and_isolated_restore(tmp_path
             assert SENTINEL_HINT.encode("utf-8") not in data, f"Sentinel hint leaked in {p}"
 
     # 9. Isolated restore into a brand-new empty PostgreSQL 17 DB + fresh data dir
-    restore_super_url = _create_empty_database(super_url, "thesis_v13_restore")
+    restore_super_url = _create_empty_database(super_url, "paperreed_v13_restore")
     restore_admin_engine = create_engine(restore_super_url)
     try:
         res = restore_backup(
@@ -312,7 +312,7 @@ async def test_V13_session_export_sanitized_backup_and_isolated_restore(tmp_path
     # 10. Boot fresh app on restored DB & data dir with NEW instance secrets
     restored_settings = Settings(
         APP_ENV="test",
-        DATABASE_URL=_thesis_app_url(restore_super_url),
+        DATABASE_URL=_paperreed_app_url(restore_super_url),
         DATABASE_MIGRATION_URL=restore_super_url,
         DATA_DIR=restore_data_dir,
         APP_MASTER_KEY="brand-new-restored-master-key",
@@ -375,5 +375,5 @@ async def test_V13_session_export_sanitized_backup_and_isolated_restore(tmp_path
     # Clean up temporary restore database
     admin_eng = create_engine(_replace_db_name(super_url, "postgres"), isolation_level="AUTOCOMMIT")
     with admin_eng.connect() as conn:
-        conn.execute(text('DROP DATABASE IF EXISTS "thesis_v13_restore"'))
+        conn.execute(text('DROP DATABASE IF EXISTS "paperreed_v13_restore"'))
     admin_eng.dispose()

@@ -48,8 +48,8 @@ export function LoginPage() {
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 px-6 py-12">
       <div className="flex items-center gap-2 text-muted-foreground">
         <BookOpen className="size-4 text-primary" strokeWidth={1.75} />
-        <span className="font-mono text-xs tracking-wide uppercase">
-          Academic Reading Workspace
+        <span className="font-serif text-lg font-semibold text-primary">
+          PaperReed
         </span>
       </div>
 

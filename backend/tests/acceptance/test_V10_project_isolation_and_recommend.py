@@ -13,7 +13,7 @@ from tests.acceptance.conftest import (
     open_client,
 )
 
-from thesis.core.model_gateway import (
+from paperreed.core.model_gateway import (
     ChatCompletionResult,
     GatewayCredentials,
     ModelPromptRequest,

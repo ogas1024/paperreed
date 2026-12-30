@@ -55,6 +55,7 @@ export function AppShell({ auth, children }: AppShellProps) {
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
+            <span className="font-serif text-sm font-semibold text-primary">PaperReed</span>
             <Library className="size-3.5 text-primary" strokeWidth={1.75} />
             文献库
           </Link>

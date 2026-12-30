@@ -1,1 +1,0 @@
-"""Thesis backend package."""

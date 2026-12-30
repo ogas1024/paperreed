@@ -1,5 +1,7 @@
 # AGENTS.md
 
+Use **PaperReed** for the product and `paperreed` for the Python package, CLI and Compose project.
+
 ## Context Pointers
 
 - **Milestone-1 SRS (`docs/需求分析/毕设需求规格说明书.md`)**: Authoritative contract when designing schemas, APIs, UI state machines, Agent tools, acceptance tests (`V01`–`V14`), or evaluation CLI (`EXP-001`).

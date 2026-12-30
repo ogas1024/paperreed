@@ -1,18 +1,18 @@
 from __future__ import annotations
 
-from thesis.core.storage import new_id
-from thesis.modules.chat.evidence import (
+from paperreed.core.storage import new_id
+from paperreed.modules.chat.evidence import (
     EvidenceRegistry,
     enforce_first_sentence_honesty,
     validate_citations,
 )
-from thesis.modules.chat.prompt_assembler import (
+from paperreed.modules.chat.prompt_assembler import (
     OUT_OF_SCOPE_PLACEHOLDER,
     STANDARD_INSUFFICIENT_PREFIX,
     PromptAssembler,
 )
-from thesis.modules.chat.schemas import HistoricalTurnRecord
-from thesis.modules.retrieval.schemas import RankedBlockHit
+from paperreed.modules.chat.schemas import HistoricalTurnRecord
+from paperreed.modules.retrieval.schemas import RankedBlockHit
 
 
 def _make_block_hit(text: str = "PSNR improved by 0.83 dB.") -> RankedBlockHit:

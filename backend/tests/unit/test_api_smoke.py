@@ -5,7 +5,7 @@ from typing import cast
 import httpx
 from fastapi.testclient import TestClient
 
-from thesis.api.app import create_app
+from paperreed.api.app import create_app
 
 
 def test_health_endpoint_responds_without_500() -> None:
@@ -17,6 +17,7 @@ def test_health_endpoint_responds_without_500() -> None:
 
 def test_openapi_registers_turn_event_union() -> None:
     schema = create_app().openapi()
+    assert schema["info"]["title"] == "PaperReed API"
     schemas = schema["components"]["schemas"]
     assert "TurnEvent" in schemas
     assert schemas["TurnEvent"]["discriminator"]["propertyName"] == "type"

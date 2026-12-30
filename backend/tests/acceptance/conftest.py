@@ -16,10 +16,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
-from thesis.api.app import create_app
-from thesis.api.container import ServiceContainer
-from thesis.core.config import Settings
-from thesis.core.model_gateway import (
+from paperreed.api.app import create_app
+from paperreed.api.container import ServiceContainer
+from paperreed.core.config import Settings
+from paperreed.core.model_gateway import (
     ChatCompletionResult,
     GatewayCredentials,
     ModelGatewayProtocol,
@@ -27,7 +27,7 @@ from thesis.core.model_gateway import (
     RerankHit,
     l2_normalize,
 )
-from thesis.worker.main import WorkerRunner
+from paperreed.worker.main import WorkerRunner
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
@@ -41,10 +41,10 @@ def _super_db_url() -> str:
     return url
 
 
-def _thesis_app_url(super_url: str) -> str:
+def _paperreed_app_url(super_url: str) -> str:
     parsed = urlparse(super_url)
     host_port = f"{parsed.hostname}:{parsed.port or 5432}"
-    return urlunparse(parsed._replace(netloc=f"thesis_app:thesis_app@{host_port}"))
+    return urlunparse(parsed._replace(netloc=f"paperreed_app:paperreed_app@{host_port}"))
 
 
 def make_sample_pdf_bytes(title: str, body: str) -> bytes:
@@ -87,17 +87,17 @@ def _ensure_migrated_and_clean(super_url: str) -> None:
     with super_engine.connect() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         for role_sql in (
-            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'thesis_owner') "
-            "THEN CREATE ROLE thesis_owner LOGIN PASSWORD 'owner'; END IF; END $$",
-            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'thesis_ops') "
-            "THEN CREATE ROLE thesis_ops NOLOGIN BYPASSRLS; END IF; END $$",
-            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'thesis_app') "
-            "THEN CREATE ROLE thesis_app LOGIN PASSWORD 'thesis_app'; "
-            "ELSE ALTER ROLE thesis_app WITH LOGIN PASSWORD 'thesis_app'; END IF; END $$",
+            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'paperreed_owner') "
+            "THEN CREATE ROLE paperreed_owner LOGIN PASSWORD 'owner'; END IF; END $$",
+            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'paperreed_ops') "
+            "THEN CREATE ROLE paperreed_ops NOLOGIN BYPASSRLS; END IF; END $$",
+            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'paperreed_app') "
+            "THEN CREATE ROLE paperreed_app LOGIN PASSWORD 'paperreed_app'; "
+            "ELSE ALTER ROLE paperreed_app WITH LOGIN PASSWORD 'paperreed_app'; END IF; END $$",
         ):
             conn.execute(text(role_sql))
-        conn.execute(text("GRANT CREATE, USAGE ON SCHEMA public TO thesis_owner"))
-        conn.execute(text("GRANT USAGE ON SCHEMA public TO thesis_ops, thesis_app"))
+        conn.execute(text("GRANT CREATE, USAGE ON SCHEMA public TO paperreed_owner"))
+        conn.execute(text("GRANT USAGE ON SCHEMA public TO paperreed_ops, paperreed_app"))
 
     env = os.environ.copy()
     env["DATABASE_MIGRATION_URL"] = super_url
@@ -259,7 +259,7 @@ def build_live_env(
 ) -> Generator[LiveEnv]:
     super_url = _super_db_url()
     _ensure_migrated_and_clean(super_url)
-    app_url = _thesis_app_url(super_url)
+    app_url = _paperreed_app_url(super_url)
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
 
@@ -302,4 +302,5 @@ def live_env(tmp_path: Path) -> Generator[LiveEnv]:
 def login_client(client: httpx.Client, username: str, password: str) -> str:
     resp = client.post("/api/v1/auth/login", json={"username": username, "password": password})
     assert resp.status_code == 200, resp.text
+    assert "paperreed_session" in resp.cookies
     return str(resp.json()["csrf_token"])

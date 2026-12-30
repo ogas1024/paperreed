@@ -9,13 +9,13 @@ from typing import Any
 
 import pytest
 
-from thesis.core.storage import DomainError
-from thesis.modules.parsing.l1_mineru import (
+from paperreed.core.storage import DomainError
+from paperreed.modules.parsing.l1_mineru import (
     normalize_mineru_content_list,
     safe_extract_mineru_zip,
 )
-from thesis.modules.parsing.l1_paddle import normalize_paddle_jsonl
-from thesis.modules.parsing.provider import PageGeometry
+from paperreed.modules.parsing.l1_paddle import normalize_paddle_jsonl
+from paperreed.modules.parsing.provider import PageGeometry
 
 SPIKE_ROOT = Path(__file__).resolve().parents[3] / "spikes" / "pdf_parser_benchmark" / "outputs"
 

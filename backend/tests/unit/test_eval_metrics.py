@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import math
 
-from thesis.core.storage import new_id
-from thesis.modules.anchoring.resolver import ResolvableBlock, resolve_quote_in_blocks
-from thesis.modules.evaluation.metrics import (
+from paperreed.core.storage import new_id
+from paperreed.modules.anchoring.resolver import ResolvableBlock, resolve_quote_in_blocks
+from paperreed.modules.evaluation.metrics import (
     aggregate_variant_metrics,
     score_question_retrieval,
 )

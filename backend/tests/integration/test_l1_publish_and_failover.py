@@ -289,7 +289,7 @@ def test_l1_remote_job_id_resume_skips_duplicate_submit(tmp_path: Path) -> None:
 
         from sqlalchemy import create_engine, text
 
-        from thesis.core.storage import utc_now
+        from paperreed.core.storage import utc_now
 
         super_engine = create_engine(env.super_url)
         with super_engine.begin() as conn:

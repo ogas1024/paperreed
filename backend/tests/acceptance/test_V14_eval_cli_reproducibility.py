@@ -10,14 +10,14 @@ from tests.acceptance.conftest import (
     make_multipage_pdf_bytes,
 )
 
-from thesis.modules.evaluation.schemas import (
+from paperreed.modules.evaluation.schemas import (
     CorpusFreezeConfig,
     CorpusPaperEntry,
     EvalRunConfig,
     EvalVariantConfig,
 )
-from thesis.modules.evaluation.service import EvaluationService
-from thesis.modules.identity.schemas import ModelConfigUpsertRequest
+from paperreed.modules.evaluation.service import EvaluationService
+from paperreed.modules.identity.schemas import ModelConfigUpsertRequest
 
 
 def test_V14_eval_cli_freeze_run_replay_and_rescore_reproducibility(tmp_path: Path) -> None:

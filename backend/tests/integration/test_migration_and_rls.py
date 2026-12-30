@@ -10,7 +10,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from thesis.core.db import Actor, open_tenant_session
+from paperreed.core.db import Actor, open_tenant_session
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
@@ -32,16 +32,16 @@ def test_alembic_initial_migration_and_rls_isolation() -> None:
     with super_engine.connect() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         for role_sql in (
-            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'thesis_owner') "
-            "THEN CREATE ROLE thesis_owner LOGIN PASSWORD 'owner'; END IF; END $$",
-            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'thesis_ops') "
-            "THEN CREATE ROLE thesis_ops NOLOGIN BYPASSRLS; END IF; END $$",
-            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'thesis_app') "
-            "THEN CREATE ROLE thesis_app LOGIN PASSWORD 'app'; END IF; END $$",
+            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'paperreed_owner') "
+            "THEN CREATE ROLE paperreed_owner LOGIN PASSWORD 'owner'; END IF; END $$",
+            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'paperreed_ops') "
+            "THEN CREATE ROLE paperreed_ops NOLOGIN BYPASSRLS; END IF; END $$",
+            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'paperreed_app') "
+            "THEN CREATE ROLE paperreed_app LOGIN PASSWORD 'app'; END IF; END $$",
         ):
             conn.execute(text(role_sql))
-        conn.execute(text("GRANT CREATE, USAGE ON SCHEMA public TO thesis_owner"))
-        conn.execute(text("GRANT USAGE ON SCHEMA public TO thesis_ops, thesis_app"))
+        conn.execute(text("GRANT CREATE, USAGE ON SCHEMA public TO paperreed_owner"))
+        conn.execute(text("GRANT USAGE ON SCHEMA public TO paperreed_ops, paperreed_app"))
 
     env = os.environ.copy()
     env["DATABASE_MIGRATION_URL"] = super_uri
@@ -78,7 +78,7 @@ def test_alembic_initial_migration_and_rls_isolation() -> None:
 
     app_engine = create_engine(super_uri)
     with app_engine.connect() as conn:
-        conn.execute(text("SET ROLE thesis_app"))
+        conn.execute(text("SET ROLE paperreed_app"))
         no_id_count = conn.execute(text("SELECT count(*) FROM documents")).scalar_one()
         assert no_id_count == 0
         conn.rollback()
@@ -87,7 +87,7 @@ def test_alembic_initial_migration_and_rls_isolation() -> None:
 
     actor_a = Actor(user_id=user_a, role="user", session_epoch=0)
     with open_tenant_session(factory, actor_a) as ts:
-        ts.raw.execute(text("SET LOCAL ROLE thesis_app"))
+        ts.raw.execute(text("SET LOCAL ROLE paperreed_app"))
         ts.raw.execute(
             text(
                 "INSERT INTO documents(id, user_id, storage_slug, source_type, "
@@ -108,7 +108,7 @@ def test_alembic_initial_migration_and_rls_isolation() -> None:
 
     actor_b = Actor(user_id=user_b, role="user", session_epoch=0)
     with open_tenant_session(factory, actor_b) as ts:
-        ts.raw.execute(text("SET LOCAL ROLE thesis_app"))
+        ts.raw.execute(text("SET LOCAL ROLE paperreed_app"))
         bob_docs = ts.raw.execute(text("SELECT count(*) FROM documents")).scalar_one()
         assert bob_docs == 0
         ts.raw.execute(
@@ -120,14 +120,14 @@ def test_alembic_initial_migration_and_rls_isolation() -> None:
         )
 
     with pytest.raises(IntegrityError), open_tenant_session(factory, actor_b) as ts:
-        ts.raw.execute(text("SET LOCAL ROLE thesis_app"))
+        ts.raw.execute(text("SET LOCAL ROLE paperreed_app"))
         ts.raw.execute(
             text("INSERT INTO document_tags(user_id, doc_id, tag_id) VALUES (:u, :d, :tid)"),
             {"u": user_b, "d": doc_a, "tid": tag_b},
         )
 
     with app_engine.begin() as conn:
-        conn.execute(text("SET LOCAL ROLE thesis_app"))
+        conn.execute(text("SET LOCAL ROLE paperreed_app"))
         claimed = conn.execute(
             text("SELECT task_id, user_id, fence FROM claim_tasks('w1', ARRAY['parse_l0'], 5)")
         ).fetchall()

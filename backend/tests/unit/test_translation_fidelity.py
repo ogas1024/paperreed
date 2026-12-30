@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from thesis.modules.parsing.schemas import DocumentBlockDTO
-from thesis.modules.translation.export import (
+from paperreed.modules.parsing.schemas import DocumentBlockDTO
+from paperreed.modules.translation.export import (
     render_bilingual_markdown,
     render_offline_html,
     render_zh_markdown,
 )
-from thesis.modules.translation.schemas import TranslatedBlockDTO
-from thesis.modules.translation.translator import (
+from paperreed.modules.translation.schemas import TranslatedBlockDTO
+from paperreed.modules.translation.translator import (
     parse_batch_translation_json,
     protect_placeholders,
     restore_and_verify,

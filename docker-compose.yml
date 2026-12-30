@@ -1,9 +1,11 @@
+name: paperreed
+
 services:
   db:
     image: pgvector/pgvector:pg17
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-thesis}
+      POSTGRES_DB: ${POSTGRES_DB:-paperreed}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
@@ -19,7 +21,7 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init-roles.sql:/docker-entrypoint-initdb.d/01-init-roles.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-thesis}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-paperreed}"]
       interval: 5s
       timeout: 3s
       retries: 15
@@ -32,7 +34,7 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_MIGRATION_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-thesis}
+      DATABASE_MIGRATION_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-paperreed}
     command: ["alembic", "-c", "/app/backend/alembic.ini", "upgrade", "head"]
     restart: "no"
 
@@ -51,7 +53,7 @@ services:
         required: false
     environment:
       APP_ENV: ${APP_ENV:-production}
-      DATABASE_URL: postgresql+psycopg://thesis_app:thesis_app@db:5432/${POSTGRES_DB:-thesis}
+      DATABASE_URL: postgresql+psycopg://paperreed_app:paperreed_app@db:5432/${POSTGRES_DB:-paperreed}
       DATA_DIR: /data
       STATIC_DIR: /app/static
       APP_MASTER_KEY: ${APP_MASTER_KEY:-change-me-in-production}
@@ -81,10 +83,10 @@ services:
         required: false
     environment:
       APP_ENV: ${APP_ENV:-production}
-      DATABASE_URL: postgresql+psycopg://thesis_app:thesis_app@db:5432/${POSTGRES_DB:-thesis}
+      DATABASE_URL: postgresql+psycopg://paperreed_app:paperreed_app@db:5432/${POSTGRES_DB:-paperreed}
       DATA_DIR: /data
       APP_MASTER_KEY: ${APP_MASTER_KEY:-change-me-in-production}
-    command: ["python", "-m", "thesis.worker.main"]
+    command: ["python", "-m", "paperreed.worker.main"]
     volumes:
       - appdata:/data
 
@@ -100,11 +102,11 @@ services:
       - path: .env
         required: false
     environment:
-      DATABASE_URL: postgresql+psycopg://thesis_app:thesis_app@db:5432/${POSTGRES_DB:-thesis}
-      DATABASE_MIGRATION_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-thesis}
+      DATABASE_URL: postgresql+psycopg://paperreed_app:paperreed_app@db:5432/${POSTGRES_DB:-paperreed}
+      DATABASE_MIGRATION_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-paperreed}
       DATA_DIR: /data
       APP_MASTER_KEY: ${APP_MASTER_KEY:-change-me-in-production}
-    entrypoint: ["thesis"]
+    entrypoint: ["paperreed"]
     volumes:
       - appdata:/data
       - ./backups:/backup

@@ -49,4 +49,4 @@ COPY --from=frontend-builder /build/frontend/dist /app/static
 ENV PATH="/app/backend/.venv/bin:${PATH}"
 
 EXPOSE 8000
-CMD ["uvicorn", "thesis.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "paperreed.api.app:app", "--host", "0.0.0.0", "--port", "8000"]

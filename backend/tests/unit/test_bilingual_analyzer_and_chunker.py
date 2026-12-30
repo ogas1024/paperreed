@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from thesis.core.storage import new_id
-from thesis.modules.indexing.analyzer import analyze_bilingual_v1, tokenize_bilingual_v1
-from thesis.modules.indexing.chunker import ChunkSpec, build_chunks_from_blocks
-from thesis.modules.parsing.schemas import DocumentBlockDTO
+from paperreed.core.storage import new_id
+from paperreed.modules.indexing.analyzer import analyze_bilingual_v1, tokenize_bilingual_v1
+from paperreed.modules.indexing.chunker import ChunkSpec, build_chunks_from_blocks
+from paperreed.modules.parsing.schemas import DocumentBlockDTO
 
 
 def _make_block(

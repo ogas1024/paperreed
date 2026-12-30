@@ -3,9 +3,9 @@ from __future__ import annotations
 import time
 from uuid import uuid4
 
-from thesis.modules.indexing.analyzer import analyze_bilingual_v1
-from thesis.modules.indexing.bm25_cache import CachedChunkSet, build_cached_chunk_set
-from thesis.modules.retrieval.bm25 import score_bm25_scoped
+from paperreed.modules.indexing.analyzer import analyze_bilingual_v1
+from paperreed.modules.indexing.bm25_cache import CachedChunkSet, build_cached_chunk_set
+from paperreed.modules.retrieval.bm25 import score_bm25_scoped
 
 
 def test_scale_bm25_100_and_500_papers_under_1s() -> None:

@@ -19,7 +19,7 @@ def get_database_url() -> str:
     configured = config.get_main_option("sqlalchemy.url")
     if configured:
         return configured
-    return "postgresql+psycopg://thesis_owner:thesis_owner@localhost:5432/thesis"
+    return "postgresql+psycopg://paperreed_owner:paperreed_owner@localhost:5432/paperreed"
 
 
 target_metadata = None

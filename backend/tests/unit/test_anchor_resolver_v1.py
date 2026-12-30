@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from thesis.modules.anchoring.resolver import ResolvableBlock, resolve_quote_in_blocks
+from paperreed.modules.anchoring.resolver import ResolvableBlock, resolve_quote_in_blocks
 
 
 def _blk(

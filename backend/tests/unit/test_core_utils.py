@@ -3,11 +3,11 @@ from __future__ import annotations
 import pytest
 from cryptography.exceptions import InvalidTag
 
-from thesis.core.crypto import CredentialVault
-from thesis.core.logging import redact_sensitive_text
-from thesis.core.naming import canonicalize_arxiv_id, sanitize_filename_prefix
-from thesis.core.network import validate_outbound_url
-from thesis.core.storage import DomainError
+from paperreed.core.crypto import CredentialVault
+from paperreed.core.logging import redact_sensitive_text
+from paperreed.core.naming import canonicalize_arxiv_id, sanitize_filename_prefix
+from paperreed.core.network import validate_outbound_url
+from paperreed.core.storage import DomainError
 
 
 def test_sanitize_filename_prefix_handles_unicode_and_reserved() -> None:

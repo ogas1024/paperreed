@@ -6,9 +6,9 @@ import pytest
 import tiktoken
 from cryptography.exceptions import InvalidTag
 
-from thesis.core.crypto import CredentialVault
-from thesis.core.storage import DomainError, TenantStorage
-from thesis.core.text import cut_zh_exact, jieba_dict_sha256
+from paperreed.core.crypto import CredentialVault
+from paperreed.core.storage import DomainError, TenantStorage
+from paperreed.core.text import cut_zh_exact, jieba_dict_sha256
 
 
 def test_jieba_python313_and_dict_hash_stable() -> None:

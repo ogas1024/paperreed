@@ -2,13 +2,17 @@ from __future__ import annotations
 
 import math
 
-from thesis.core.storage import new_id
-from thesis.modules.indexing.analyzer import analyze_bilingual_v1
-from thesis.modules.indexing.bm25_cache import CachedChunkSet, LexicalCache, build_cached_chunk_set
-from thesis.modules.indexing.schemas import ChunkBlockMappingRecord
-from thesis.modules.retrieval.bm25 import Bm25Hit, score_bm25_scoped
-from thesis.modules.retrieval.schemas import RankedChunkHit, VectorScanHit
-from thesis.modules.retrieval.service import fuse_rrf, project_chunks_to_deduped_blocks
+from paperreed.core.storage import new_id
+from paperreed.modules.indexing.analyzer import analyze_bilingual_v1
+from paperreed.modules.indexing.bm25_cache import (
+    CachedChunkSet,
+    LexicalCache,
+    build_cached_chunk_set,
+)
+from paperreed.modules.indexing.schemas import ChunkBlockMappingRecord
+from paperreed.modules.retrieval.bm25 import Bm25Hit, score_bm25_scoped
+from paperreed.modules.retrieval.schemas import RankedChunkHit, VectorScanHit
+from paperreed.modules.retrieval.service import fuse_rrf, project_chunks_to_deduped_blocks
 
 
 def test_scoped_bm25_matches_hand_calculation_and_ignores_out_of_scope_idf() -> None:
