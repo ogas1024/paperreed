@@ -52,7 +52,13 @@ RUN uv sync --project backend --frozen --no-dev
 
 COPY --from=frontend-builder /build/frontend/dist /app/static
 
+RUN groupadd --gid 10001 --system paperreed \
+    && useradd --uid 10001 --gid paperreed --system --no-create-home --shell /usr/sbin/nologin paperreed \
+    && mkdir -p /data \
+    && chown -R paperreed:paperreed /app /data
+
 ENV PATH="/app/backend/.venv/bin:${PATH}"
 
+USER paperreed
 EXPOSE 8000
-CMD ["uvicorn", "paperreed.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "paperreed.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]

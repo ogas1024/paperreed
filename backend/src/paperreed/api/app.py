@@ -82,11 +82,13 @@ def create_app(
         finally:
             container.dispose()
 
+    is_prod = cfg.app_env == "production"
     app = FastAPI(
         title="PaperReed API",
         version=APP_VERSION,
-        docs_url="/api/docs",
-        openapi_url="/api/openapi.json",
+        docs_url=None if is_prod else "/api/docs",
+        redoc_url=None,
+        openapi_url=None if is_prod else "/api/openapi.json",
         lifespan=lifespan,
     )
     app.state.container = container

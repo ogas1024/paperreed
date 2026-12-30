@@ -57,3 +57,6 @@ dist/
 *.pfx
 /compose.override.yaml
 /docker-compose.override.yml
+
+# Private thesis/school writing workspace (managed in its own private Git repo)
+/school/

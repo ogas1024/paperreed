@@ -28,14 +28,16 @@ PaperReed 是一个可自托管的学术文献工作台。导入 PDF 或 arXiv �
 
 ```bash
 docker compose config --quiet
-docker compose --profile ops build
+docker compose pull   # 或本地源码构建: docker compose --profile ops build
 docker compose up -d --wait
 docker compose run --rm ops admin bootstrap
 ```
 
 最后一条命令会交互式询问管理员用户名和密码，仅在空实例上有效。Compose 固定使用生产模式，网页无法创建首个管理员。后续账号由管理员在后台创建。
 
-默认只监听服务器的 `127.0.0.1:8000`。先检查 `/api/v1/health`，再配置 HTTPS 反向代理，保留原始 Host 并关闭 SSE 缓冲。安全 Cookie 需要 HTTPS。数据库没有对外映射端口。
+默认只监听服务器的 `127.0.0.1:8000`。先检查 `/api/v1/health`，再配置 HTTPS 反向代理，保留原始 Host、传递 `X-Forwarded-For`/`X-Forwarded-Proto` 并关闭 SSE 缓冲。安全 Cookie 需要 HTTPS。数据库没有对外映射端口。
+
+如需单机自动拉取 GHCR 镜像并带健康检查回滚，可使用 [deploy/update.sh](deploy/update.sh) 与 [deploy/paperreed-update.timer](deploy/paperreed-update.timer)。
 
 ## 数据与升级
 

@@ -2,6 +2,7 @@ name: paperreed
 
 x-runtime: &runtime
   APP_ENV: production
+  FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
   DATABASE_URL: postgresql+psycopg://paperreed_app@db:5432/${POSTGRES_DB:-paperreed}
   PAPERREED_DB_PASSWORD: ${PAPERREED_DB_PASSWORD:?Set a random application database password}
   DATA_DIR: /data
@@ -60,6 +61,7 @@ services:
       retries: 15
 
   migrate:
+    image: ${PAPERREED_IMAGE:-ghcr.io/ogas1024/paperreed:latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -71,6 +73,7 @@ services:
     restart: "no"
 
   api:
+    image: ${PAPERREED_IMAGE:-ghcr.io/ogas1024/paperreed:latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -94,6 +97,7 @@ services:
       retries: 10
 
   worker:
+    image: ${PAPERREED_IMAGE:-ghcr.io/ogas1024/paperreed:latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -109,6 +113,7 @@ services:
       - appdata:/data
 
   ops:
+    image: ${PAPERREED_IMAGE:-ghcr.io/ogas1024/paperreed:latest}
     build:
       context: .
       dockerfile: Dockerfile

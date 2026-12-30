@@ -1,0 +1,11 @@
+[Unit]
+Description=Pull and safely update PaperReed Docker services
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Adjust paths/env to match your VPS deployment directory (e.g., /opt/paperreed).
+Environment=PAPERREED_DEPLOY_DIR=/opt/paperreed
+Environment=PAPERREED_HEALTH_URL=http://127.0.0.1:8000/api/v1/health
+ExecStart=/opt/paperreed/deploy/update.sh

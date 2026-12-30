@@ -44,3 +44,12 @@ def test_production_escapes_credentials_and_requires_secure_cookies() -> None:
         production(COOKIE_SECURE="false")
     with pytest.raises(ValidationError):
         production(APP_ENV="prodution")
+
+
+def test_production_disables_interactive_api_docs() -> None:
+    from paperreed.api.app import create_app
+
+    app = create_app(production())
+    assert app.docs_url is None
+    assert app.redoc_url is None
+    assert app.openapi_url is None

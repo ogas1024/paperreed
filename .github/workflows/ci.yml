@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (Lint, Typecheck, Contracts & Tests)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: paperreed_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d paperreed_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v5
+      - name: Install backend dependencies
+        run: uv sync --project backend --frozen
+      - name: Lint (ruff)
+        run: uv run --directory backend ruff check src tests
+      - name: Typecheck (pyright)
+        run: uv run --directory backend pyright
+      - name: Architecture boundary check (import-linter)
+        run: uv run --directory backend lint-imports
+      - name: Verify OpenAPI contract has zero drift
+        run: uv run --directory backend paperreed contracts export --output ../contracts/openapi.json --check
+      - name: Run pytest (unit, integration, acceptance)
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/paperreed_test
+        run: uv run --directory backend pytest -q
+
+  frontend:
+    name: Frontend (API Types, Typecheck, Lint, Test & Build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v5
+      - name: Install frontend dependencies
+        run: pnpm --dir frontend install --frozen-lockfile
+      - name: Verify generated TypeScript API types are up to date
+        run: pnpm --dir frontend run api:check
+      - name: Typecheck
+        run: pnpm --dir frontend run typecheck
+      - name: Lint
+        run: pnpm --dir frontend run lint
+      - name: Unit tests
+        run: pnpm --dir frontend run test:unit
+      - name: Build
+        run: pnpm --dir frontend run build
+
+  docker:
+    name: Docker Build Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
