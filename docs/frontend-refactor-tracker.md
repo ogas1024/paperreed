@@ -20,7 +20,7 @@
 
 | Stage | 模块 / 页面 | 涉及文件 | 状态 | 最近本地 Commit |
 | :--- | :--- | :--- | :--- | :--- |
-| **Stage 0** | 设计底座与全局外壳 | `DESIGN.md`, `frontend/src/shared/styles/theme.css`, `frontend/src/shared/ui/*`, `frontend/src/app/AppShell.tsx` | 🟡 初版待验收 | `75ca1e4` |
+| **Stage 0** | 设计底座与全局外壳 | `DESIGN.md`, `frontend/src/shared/styles/theme.css`, `frontend/src/shared/ui/*`, `frontend/src/app/AppShell.tsx` | 🟡 待沙盒验收 | `7d04fa9` |
 | **Stage 1** | 登录与初始化 | `frontend/src/features/auth/LoginPage.tsx`, `frontend/src/features/auth/SetupPage.tsx` | 🟡 初版待验收 | `75ca1e4` |
 | **Stage 2** | 文献库三栏工作台（Zotero 核心） | `frontend/src/features/library/LibraryPage.tsx`, `ImportFeedbackCard.tsx`, `frontend/src/features/details/PaperInspectorPanel.tsx`, `DetailsPage.tsx`, `SummaryCard.tsx` | 🟡 初版待验收 | `75ca1e4` |
 | **Stage 3** | Markdown 笔记系统（Typora / Obsidian 核心） | `frontend/src/features/notes/NoteEditorPane.tsx`, `CodeMirrorEditor.tsx`, `livePreview.ts`, `NotePage.tsx` | 🟡 初版待验收 | `75ca1e4` |
