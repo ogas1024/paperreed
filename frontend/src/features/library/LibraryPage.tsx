@@ -54,6 +54,7 @@ import { Badge, Button, Card, Input, Select } from "@/shared/ui";
 type CitationFormat = "bibtex" | "citation_key" | "latex_cite" | "gbt7714" | "ieee";
 type SearchScope = "all" | "metadata" | "fulltext" | "summary" | "notes" | "annotations" | "sessions";
 type CreatingSection = "folder" | "tag" | "project" | null;
+type ReadStatus = "unread" | "to_read" | "reading" | "read";
 type ContextMenuState =
   | { kind: "doc"; x: number; y: number; doc: components["schemas"]["DocumentDTO"] }
   | { kind: "folder"; x: number; y: number; folder: components["schemas"]["FolderDTO"] }
@@ -68,6 +69,13 @@ type NavView =
   | { kind: "trash" }
   | { kind: "folder"; folderId: string }
   | { kind: "tag"; tagId: string };
+
+const READ_STATUS_META: Record<ReadStatus, { label: string; dotClass: string }> = {
+  unread: { label: "未读", dotClass: "bg-border-strong" },
+  to_read: { label: "待读", dotClass: "bg-warning/75" },
+  reading: { label: "阅读中", dotClass: "bg-highlight" },
+  read: { label: "已读", dotClass: "bg-success" },
+};
 
 const PARSE_STATUS_LABELS: Record<string, string> = {
   pending: "待解析",
@@ -111,6 +119,7 @@ export function LibraryPage() {
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renameFolderName, setRenameFolderName] = useState("");
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
+  const [statusMenuDocId, setStatusMenuDocId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [agentDrawerOpen, setAgentDrawerOpen] = useState(false);
@@ -576,7 +585,27 @@ export function LibraryPage() {
 
   useEffect(() => {
     setSelectedDocIds([]);
+    setStatusMenuDocId(null);
   }, [nav]);
+
+  useEffect(() => {
+    if (!statusMenuDocId) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest("[data-status-menu]")) {
+        setStatusMenuDocId(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setStatusMenuDocId(null);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [statusMenuDocId]);
 
   function openContextMenu(
     e: ReactMouseEvent,
@@ -889,7 +918,8 @@ export function LibraryPage() {
             })}
           </nav>
 
-          {/* Nested Folders */}
+          {/* Library Taxonomy: Nested Folders + Free Tags */}
+          <div className="space-y-4 border-t border-border pt-4">
           <section className="group/section">
             <div className="mb-1 flex items-center justify-between px-2">
               <span className="text-[11px] font-medium text-subtle-foreground">文件夹</span>
@@ -1074,11 +1104,14 @@ export function LibraryPage() {
               <p className="px-2 py-1 text-[12px] text-subtle-foreground">暂无标签</p>
             )}
           </section>
+          </div>
 
-          {/* Research Projects */}
-          <section className="group/section">
-            <div className="mb-1 flex items-center justify-between px-2">
-              <span className="text-[11px] font-medium text-subtle-foreground">研究项目</span>
+          {/* Independent Workspaces: Research Projects */}
+          <section className="group/section border-t border-border pt-4">
+            <div className="mb-1.5 flex items-center justify-between px-2">
+              <span className="text-[11px] font-semibold tracking-wide text-muted-foreground">
+                研究项目
+              </span>
               <button
                 type="button"
                 onClick={() =>
@@ -1102,7 +1135,7 @@ export function LibraryPage() {
                   e.preventDefault();
                   if (newProjectName.trim()) createProjectMutation.mutate(newProjectName.trim());
                 }}
-                className="mb-1.5 px-1"
+                className="mb-2 px-1"
               >
                 <Input
                   autoFocus
@@ -1119,19 +1152,21 @@ export function LibraryPage() {
                 />
               </form>
             )}
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               {projects.length > 0 ? (
                 projects.map((p) => (
                   <Link
                     key={p.id}
                     to={`/projects/${p.id}`}
-                    className="flex h-7 items-center justify-between rounded-md px-2 text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-muted/70 hover:text-foreground"
+                    className="group/proj flex items-center justify-between gap-2 rounded-md border border-transparent px-1.5 py-1.5 text-[13px] text-foreground/90 transition-colors duration-150 hover:border-border hover:bg-card/85 hover:text-foreground"
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <Briefcase className="size-3.5 shrink-0 opacity-75" strokeWidth={1.75} />
-                      <span className="truncate">{p.name}</span>
+                      <span className="flex size-5 shrink-0 items-center justify-center rounded bg-muted/85 text-muted-foreground transition-colors group-hover/proj:bg-surface group-hover/proj:text-foreground">
+                        <Briefcase className="size-3" strokeWidth={1.75} />
+                      </span>
+                      <span className="truncate font-medium">{p.name}</span>
                     </span>
-                    <span className="tabular-nums text-[11px] text-subtle-foreground">
+                    <span className="tabular-nums shrink-0 rounded bg-muted/70 px-1.5 py-0.5 text-[11px] text-subtle-foreground">
                       {p.document_count}
                     </span>
                   </Link>
@@ -1452,6 +1487,7 @@ export function LibraryPage() {
                       setAgentDrawerOpen(false);
                       setInspectedDocId(doc.id);
                     }}
+                    onDoubleClick={() => void navigate(`/reader/${doc.id}`)}
                     onContextMenu={(e) => openContextMenu(e, { kind: "doc", doc })}
                     className={cn(
                       "group -mx-3 flex cursor-pointer items-start justify-between gap-4 rounded-md px-3 py-3.5 transition-colors duration-150 hover:bg-surface/65",
@@ -1531,43 +1567,20 @@ export function LibraryPage() {
                       </div>
                     </div>
 
-                    {/* Row Actions — Quiet at rest, revealed on hover/focus */}
+                    {/* Row Actions — Refined Status Pill + Uniform Ghost Icon Actions */}
                     <div
-                      className="flex shrink-0 items-center gap-1 pt-0.5"
+                      className="flex shrink-0 items-center gap-1.5 pt-0.5"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {nav.kind !== "trash" && (
-                        <Select
-                          uiSize="sm"
-                          variant="ghost"
-                          value={doc.read_status}
-                          onChange={(e) =>
-                            patchDocMutation.mutate({
-                              docId: doc.id,
-                              patch: {
-                                read_status: e.target.value as "unread" | "to_read" | "reading" | "read",
-                              },
-                            })
-                          }
-                          aria-label="阅读状态"
-                        >
-                          <option value="unread">未读</option>
-                          <option value="to_read">待读</option>
-                          <option value="reading">阅读中</option>
-                          <option value="read">已读</option>
-                        </Select>
-                      )}
-
-                      <Link
-                        to={`/reader/${doc.id}`}
-                        className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium text-foreground transition-colors duration-150 hover:bg-muted"
-                      >
-                        <FileText className="size-3.5 opacity-75" strokeWidth={1.75} />
-                        阅读
-                      </Link>
-
                       {nav.kind === "trash" ? (
                         <div className="flex items-center gap-0.5">
+                          <Link
+                            to={`/reader/${doc.id}`}
+                            className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium text-foreground transition-colors duration-150 hover:bg-muted"
+                          >
+                            <FileText className="size-3.5 opacity-75" strokeWidth={1.75} />
+                            阅读
+                          </Link>
                           <Button
                             variant="ghost"
                             size="sm"
@@ -1590,47 +1603,146 @@ export function LibraryPage() {
                           </Button>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            title="导出引用"
-                            aria-label="导出引用"
-                            onClick={() => void handleExportCitations([doc.id], "bibtex")}
-                          >
-                            <Copy className="size-3.5" strokeWidth={1.75} />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            title={doc.is_archived ? "取消归档" : "归档"}
-                            aria-label={doc.is_archived ? "取消归档" : "归档"}
-                            onClick={() =>
-                              lifecycleMutation.mutate({
-                                docId: doc.id,
-                                op: doc.is_archived ? "unarchive" : "archive",
-                              })
-                            }
-                          >
-                            {doc.is_archived ? (
-                              <ArchiveRestore className="size-3.5" strokeWidth={1.75} />
-                            ) : (
-                              <Archive className="size-3.5" strokeWidth={1.75} />
+                        <>
+                          {/* Compact Status Pill Popover */}
+                          <div className="relative" data-status-menu>
+                            {(() => {
+                              const currentStatus = (doc.read_status as ReadStatus) ?? "unread";
+                              const meta = READ_STATUS_META[currentStatus] ?? READ_STATUS_META.unread;
+                              return (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setStatusMenuDocId((cur) => (cur === doc.id ? null : doc.id))
+                                    }
+                                    className={cn(
+                                      "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground",
+                                      statusMenuDocId === doc.id && "bg-muted text-foreground",
+                                    )}
+                                    title="点击切换阅读进度"
+                                    aria-label="切换阅读进度"
+                                    aria-expanded={statusMenuDocId === doc.id}
+                                  >
+                                    <span
+                                      className={cn("size-1.5 shrink-0 rounded-full", meta.dotClass)}
+                                    />
+                                    <span>{meta.label}</span>
+                                  </button>
+                                  {statusMenuDocId === doc.id && (
+                                    <div
+                                      role="menu"
+                                      className="animate-popover-in absolute right-0 z-40 mt-1 w-28 rounded-lg border border-border bg-card p-1 shadow-popover"
+                                    >
+                                      {(["unread", "to_read", "reading", "read"] as const).map(
+                                        (st) => {
+                                          const item = READ_STATUS_META[st];
+                                          const selected = currentStatus === st;
+                                          return (
+                                            <button
+                                              key={st}
+                                              type="button"
+                                              role="menuitem"
+                                              onClick={() => {
+                                                setStatusMenuDocId(null);
+                                                if (!selected) {
+                                                  patchDocMutation.mutate({
+                                                    docId: doc.id,
+                                                    patch: { read_status: st },
+                                                  });
+                                                }
+                                              }}
+                                              className={cn(
+                                                "flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-[12px] transition-colors hover:bg-muted",
+                                                selected
+                                                  ? "font-medium text-foreground"
+                                                  : "text-muted-foreground",
+                                              )}
+                                            >
+                                              <span className="flex items-center gap-2">
+                                                <span
+                                                  className={cn(
+                                                    "size-1.5 rounded-full",
+                                                    item.dotClass,
+                                                  )}
+                                                />
+                                                {item.label}
+                                              </span>
+                                              {selected && (
+                                                <Check
+                                                  className="size-3 text-foreground"
+                                                  strokeWidth={2}
+                                                />
+                                              )}
+                                            </button>
+                                          );
+                                        },
+                                      )}
+                                    </div>
+                                  )}
+                                </>
+                              );
+                            })()}
+                          </div>
+
+                          {/* Uniform Icon-Only Action Cluster — Revealed on Hover / Focus / Selected */}
+                          <div
+                            className={cn(
+                              "flex items-center gap-0.5 border-l border-border/80 pl-1.5 transition-opacity duration-150",
+                              inspected
+                                ? "opacity-100"
+                                : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
                             )}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="text-muted-foreground hover:text-destructive"
-                            title="移入回收站"
-                            aria-label="移入回收站"
-                            onClick={() =>
-                              lifecycleMutation.mutate({ docId: doc.id, op: "trash" })
-                            }
                           >
-                            <Trash2 className="size-3.5" strokeWidth={1.75} />
-                          </Button>
-                        </div>
+                            <Link
+                              to={`/reader/${doc.id}`}
+                              title="阅读原文"
+                              aria-label="阅读原文"
+                              className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground active:scale-[0.98]"
+                            >
+                              <BookOpen className="size-3.5" strokeWidth={1.75} />
+                            </Link>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              title="导出引用"
+                              aria-label="导出引用"
+                              onClick={() => void handleExportCitations([doc.id], "bibtex")}
+                            >
+                              <Copy className="size-3.5" strokeWidth={1.75} />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              title={doc.is_archived ? "取消归档" : "归档"}
+                              aria-label={doc.is_archived ? "取消归档" : "归档"}
+                              onClick={() =>
+                                lifecycleMutation.mutate({
+                                  docId: doc.id,
+                                  op: doc.is_archived ? "unarchive" : "archive",
+                                })
+                              }
+                            >
+                              {doc.is_archived ? (
+                                <ArchiveRestore className="size-3.5" strokeWidth={1.75} />
+                              ) : (
+                                <Archive className="size-3.5" strokeWidth={1.75} />
+                              )}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="text-muted-foreground hover:text-destructive"
+                              title="移入回收站"
+                              aria-label="移入回收站"
+                              onClick={() =>
+                                lifecycleMutation.mutate({ docId: doc.id, op: "trash" })
+                              }
+                            >
+                              <Trash2 className="size-3.5" strokeWidth={1.75} />
+                            </Button>
+                          </div>
+                        </>
                       )}
                     </div>
                   </article>
