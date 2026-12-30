@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -42,6 +42,9 @@ interface NoteEditorPaneProps {
   initialMode?: EditorMode;
   compact?: boolean;
   embedded?: boolean;
+  centered?: boolean;
+  expandedActions?: boolean;
+  headerExtra?: ReactNode;
   onBack?: () => void;
   onDeleted?: () => void;
   /** Optional text excerpt pushed from Reader selection toolbar to append into the active note. */
@@ -57,6 +60,9 @@ export function NoteEditorPane({
   initialMode = "live",
   compact = false,
   embedded = false,
+  centered = false,
+  expandedActions = false,
+  headerExtra,
   onBack,
   onDeleted,
   pendingExcerpt,
@@ -176,9 +182,9 @@ export function NoteEditorPane({
     };
   }, []);
 
-  // Close overflow menu on outside click or Escape
+  // Close overflow menu or delete confirmation popover on outside click or Escape
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen && !confirmingDelete) return;
     const handlePointerDown = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
@@ -197,7 +203,7 @@ export function NoteEditorPane({
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [menuOpen]);
+  }, [menuOpen, confirmingDelete]);
 
   useEffect(() => {
     if (renaming) {
@@ -461,15 +467,18 @@ export function NoteEditorPane({
       {/* Header toolbar — fixed h-10, zero layout shift */}
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-surface/60 px-3">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          {embedded && onBack ? (
-            <button
-              type="button"
-              onClick={handleBack}
-              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground active:scale-[0.98]"
-            >
-              <ArrowLeft className="size-3.5" strokeWidth={1.75} />
-              返回
-            </button>
+          {onBack ? (
+            <>
+              <button
+                type="button"
+                onClick={handleBack}
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground active:scale-[0.98]"
+              >
+                <ArrowLeft className="size-3.5" strokeWidth={1.75} />
+                返回
+              </button>
+              <span className="h-3.5 w-px shrink-0 bg-border" aria-hidden="true" />
+            </>
           ) : (
             <FileText className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
           )}
@@ -596,7 +605,59 @@ export function NoteEditorPane({
             </Link>
           )}
 
-          {activeNoteId && (
+          {activeNoteId && expandedActions ? (
+            <>
+              <span className="mx-0.5 h-3.5 w-px bg-border" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={startRename}
+                disabled={!activeNote}
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40"
+              >
+                <Pencil className="size-3.5" strokeWidth={1.75} />
+                重命名
+              </button>
+              <a
+                href={`/api/v1/notes/${activeNoteId}/export`}
+                className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground active:scale-[0.98]"
+              >
+                <Download className="size-3.5" strokeWidth={1.75} />
+                导出
+              </a>
+              <div ref={menuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDelete((v) => !v)}
+                  className={cn(
+                    "inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-destructive active:scale-[0.98]",
+                    confirmingDelete && "bg-muted text-destructive",
+                  )}
+                >
+                  <Trash2 className="size-3.5" strokeWidth={1.75} />
+                  删除
+                </button>
+                {confirmingDelete && (
+                  <div className="animate-popover-in absolute right-0 top-full z-30 mt-1 flex w-44 items-center justify-between gap-1 rounded-lg border border-border bg-card p-1.5 shadow-popover">
+                    <button
+                      type="button"
+                      disabled={deleteMutation.isPending}
+                      onClick={() => deleteMutation.mutate(activeNoteId)}
+                      className="flex-1 cursor-pointer rounded-md bg-destructive px-2 py-1 text-center text-[11px] font-medium text-destructive-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+                    >
+                      {deleteMutation.isPending ? "删除中…" : "确认删除"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingDelete(false)}
+                      className="cursor-pointer rounded-md px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      取消
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          ) : activeNoteId ? (
             <div ref={menuRef} className="relative">
               <button
                 type="button"
@@ -667,7 +728,9 @@ export function NoteEditorPane({
                 </div>
               )}
             </div>
-          )}
+          ) : null}
+
+          {headerExtra}
         </div>
       </div>
 
@@ -720,6 +783,7 @@ export function NoteEditorPane({
             <CodeMirrorEditor
               value={body}
               livePreview={mode === "live"}
+              centered={centered}
               onChange={(val) => {
                 setBody(val);
                 bodyRef.current = val;

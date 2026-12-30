@@ -33,11 +33,32 @@ const baseEditorTheme = EditorView.theme({
   },
 });
 
+const centeredSheetTheme = EditorView.theme({
+  "&": {
+    backgroundColor: "var(--color-background)",
+  },
+  ".cm-scroller": {
+    backgroundColor: "var(--color-background)",
+  },
+  ".cm-content": {
+    width: "100%",
+    maxWidth: "740px",
+    minHeight: "100%",
+    margin: "0 auto",
+    padding: "36px 52px 96px",
+    backgroundColor: "var(--color-card)",
+    borderLeft: "1px solid var(--color-border)",
+    borderRight: "1px solid var(--color-border)",
+    boxSizing: "border-box",
+  },
+});
+
 interface CodeMirrorEditorProps {
   value: string;
   onChange: (next: string) => void;
   onSaveShortcut?: () => void;
   livePreview?: boolean;
+  centered?: boolean;
   placeholder?: string;
 }
 
@@ -46,11 +67,13 @@ export function CodeMirrorEditor({
   onChange,
   onSaveShortcut,
   livePreview = true,
+  centered = false,
   placeholder = "开始撰写笔记...",
 }: CodeMirrorEditorProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const modeCompartmentRef = useRef(new Compartment());
+  const layoutCompartmentRef = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
   const onSaveRef = useRef(onSaveShortcut);
 
@@ -80,6 +103,7 @@ export function CodeMirrorEditor({
         modeCompartmentRef.current.of(
           livePreview ? livePreviewExtension() : sourceModeExtension(),
         ),
+        layoutCompartmentRef.current.of(centered ? centeredSheetTheme : []),
         EditorView.lineWrapping,
         cmPlaceholder(placeholder),
         saveKeymap,
@@ -99,7 +123,7 @@ export function CodeMirrorEditor({
       view.destroy();
       viewRef.current = null;
     };
-    // Initialize editor once per mount; external value and mode updates are synced below
+    // Initialize editor once per mount; external value, mode, and layout updates are synced below
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -112,6 +136,14 @@ export function CodeMirrorEditor({
       ),
     });
   }, [livePreview]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: layoutCompartmentRef.current.reconfigure(centered ? centeredSheetTheme : []),
+    });
+  }, [centered]);
 
   useEffect(() => {
     const view = viewRef.current;
