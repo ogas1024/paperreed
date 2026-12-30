@@ -297,10 +297,10 @@ def seed_sandbox(
     worker = WorkerRunner(container, worker_id="sandbox-seeder")
 
     async def _drain_local_jobs() -> None:
-        for _ in range(30):
+        for _ in range(60):
             processed = await worker.run_once(
                 kinds=["parse_l0", "build_chunks", "publish_revision"],
-                limit=16,
+                limit=1,
             )
             if processed == 0:
                 break
