@@ -145,7 +145,7 @@ def _compress_tar_zst(tar_path: Path, out_path: Path) -> None:
         )
         return
     try:
-        import zstandard as zstd  # type: ignore[import-not-found]
+        import zstandard as zstd
 
         cctx = zstd.ZstdCompressor(level=3)
         with tar_path.open("rb") as src, out_path.open("wb") as dst:
@@ -168,7 +168,7 @@ def _decompress_tar_zst(in_path: Path, tar_path: Path) -> None:
         )
         return
     try:
-        import zstandard as zstd  # type: ignore[import-not-found]
+        import zstandard as zstd
 
         dctx = zstd.ZstdDecompressor()
         with in_path.open("rb") as src, tar_path.open("wb") as dst:

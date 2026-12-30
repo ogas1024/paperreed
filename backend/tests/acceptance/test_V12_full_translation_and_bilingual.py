@@ -9,11 +9,12 @@ import pytest
 from tests.acceptance.conftest import (
     FakeModelGateway,
     LiveEnv,
-    _ensure_migrated_and_clean,
-    _paperreed_app_url,
-    _super_db_url,
+    ensure_migrated_and_clean,
+    login_with_csrf,
     make_multipage_pdf_bytes,
     open_client,
+    paperreed_app_url,
+    super_db_url,
 )
 
 from paperreed.api.app import create_app
@@ -78,18 +79,12 @@ class TranslationFakeGateway(FakeModelGateway):
         return await super().chat_complete(creds, prompt)
 
 
-def _login(client: Any, username: str, password: str = "password123") -> None:
-    r = client.post("/api/v1/auth/login", json={"username": username, "password": password})
-    assert r.status_code == 200
-    client.headers["X-CSRF-Token"] = r.json()["csrf_token"]
-
-
 def _setup_two_users(env: LiveEnv) -> None:
     r = env.client.post(
         "/api/v1/setup/init-admin", json={"username": "admin", "password": "password123"}
     )
     assert r.status_code == 201
-    _login(env.client, "admin")
+    login_with_csrf(env.client, "admin")
     for uname in ("usera", "userb"):
         r = env.client.post(
             "/api/v1/admin/users",
@@ -104,12 +99,12 @@ def _setup_two_users(env: LiveEnv) -> None:
 async def test_V12_full_translation_resume_reuse_zh_anchor_export_and_isolation(
     tmp_path: Path,
 ) -> None:
-    super_url = _super_db_url()
-    _ensure_migrated_and_clean(super_url)
+    super_url = super_db_url()
+    ensure_migrated_and_clean(super_url)
     gateway = TranslationFakeGateway()
     settings = Settings(
         APP_ENV="test",
-        DATABASE_URL=_paperreed_app_url(super_url),
+        DATABASE_URL=paperreed_app_url(super_url),
         DATA_DIR=tmp_path / "data",
         APP_MASTER_KEY="slice5-v12-master-key",
         APP_SESSION_SECRET="slice5-v12-session-secret",
@@ -130,7 +125,7 @@ async def test_V12_full_translation_resume_reuse_zh_anchor_export_and_isolation(
         _setup_two_users(env)
 
         # Login as UserA
-        _login(client, "usera")
+        login_with_csrf(client, "usera")
 
         pdf_bytes = make_multipage_pdf_bytes(
             "FRBNet Frequency Decomposition",
@@ -270,7 +265,7 @@ async def test_V12_full_translation_resume_reuse_zh_anchor_export_and_isolation(
         # 9. Cross-tenant isolation: UserB gets 404 on UserA's translation & anchor endpoints
         client.post("/api/v1/auth/logout")
         client.headers.pop("X-CSRF-Token", None)
-        _login(client, "userb")
+        login_with_csrf(client, "userb")
         assert client.get(f"/api/v1/documents/{doc_id}/translation").status_code == 404
         assert client.post(f"/api/v1/documents/{doc_id}/translation", json={}).status_code == 404
         assert (

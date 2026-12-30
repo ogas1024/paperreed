@@ -5,23 +5,23 @@ from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 
 import pytest
+import zstandard
 from sqlalchemy import create_engine, text
 from tests.acceptance.conftest import (
     FakeModelGateway,
-    _ensure_migrated_and_clean,
-    _paperreed_app_url,
-    _super_db_url,
+    ensure_migrated_and_clean,
+    login_with_csrf,
     make_sample_pdf_bytes,
     open_client,
+    paperreed_app_url,
+    super_db_url,
 )
 from tests.acceptance.test_V12_full_translation_and_bilingual import (
     TranslationFakeGateway,
-    _login,
 )
 
 from paperreed.api.app import create_app
 from paperreed.core.backup import (
-    _decompress_tar_zst,
     create_backup,
     restore_backup,
     set_maintenance_mode,
@@ -54,14 +54,14 @@ def _create_empty_database(super_url: str, db_name: str) -> str:
         conn.execute(text(f'CREATE DATABASE "{db_name}"'))
     eng.dispose()
     target_url = _replace_db_name(super_url, db_name)
-    _ensure_migrated_and_clean(target_url)
+    ensure_migrated_and_clean(target_url)
     return target_url
 
 
 @pytest.mark.asyncio
 async def test_V13_session_export_sanitized_backup_and_isolated_restore(tmp_path: Path) -> None:
-    super_url = _super_db_url()
-    _ensure_migrated_and_clean(super_url)
+    super_url = super_db_url()
+    ensure_migrated_and_clean(super_url)
 
     src_data_dir = tmp_path / "src_data"
     restore_data_dir = tmp_path / "restore_data"
@@ -71,7 +71,7 @@ async def test_V13_session_export_sanitized_backup_and_isolated_restore(tmp_path
     gateway.fail_last_block_once = False
     settings = Settings(
         APP_ENV="test",
-        DATABASE_URL=_paperreed_app_url(super_url),
+        DATABASE_URL=paperreed_app_url(super_url),
         DATABASE_MIGRATION_URL=super_url,
         DATA_DIR=src_data_dir,
         APP_MASTER_KEY="slice5-v13-src-master-key",
@@ -89,7 +89,7 @@ async def test_V13_session_export_sanitized_backup_and_isolated_restore(tmp_path
             ).status_code
             == 201
         )
-        _login(client, "admin")
+        login_with_csrf(client, "admin")
         for uname in ("usera", "userb"):
             assert (
                 client.post(
@@ -102,7 +102,7 @@ async def test_V13_session_export_sanitized_backup_and_isolated_restore(tmp_path
         client.headers.pop("X-CSRF-Token", None)
 
         # 2. Login as UserA and configure sentinel API keys across slots
-        _login(client, "usera")
+        login_with_csrf(client, "usera")
         for slot in ("fast_llm", "reasoning_llm", "embedding"):
             r_cfg = client.put(
                 f"/api/v1/settings/models/{slot}",
@@ -234,7 +234,7 @@ async def test_V13_session_export_sanitized_backup_and_isolated_restore(tmp_path
         # 5. Cross-tenant check on session export
         client.post("/api/v1/auth/logout")
         client.headers.pop("X-CSRF-Token", None)
-        _login(client, "userb")
+        login_with_csrf(client, "userb")
         assert client.get(f"/api/v1/sessions/{sess_id}/export").status_code == 404
 
         # 6. Maintenance mode guard (503 on writes, health reports read_only, worker pauses)
@@ -275,7 +275,8 @@ async def test_V13_session_export_sanitized_backup_and_isolated_restore(tmp_path
     inspect_dir = tmp_path / "inspect"
     inspect_dir.mkdir()
     raw_tar = tmp_path / "inspect.tar"
-    _decompress_tar_zst(backup_file, raw_tar)
+    with backup_file.open("rb") as src, raw_tar.open("wb") as dst:
+        zstandard.ZstdDecompressor().copy_stream(src, dst)
     with tarfile.open(raw_tar, "r") as tf:
         tf.extractall(inspect_dir, filter="data")
     for p in inspect_dir.rglob("*"):
@@ -312,7 +313,7 @@ async def test_V13_session_export_sanitized_backup_and_isolated_restore(tmp_path
     # 10. Boot fresh app on restored DB & data dir with NEW instance secrets
     restored_settings = Settings(
         APP_ENV="test",
-        DATABASE_URL=_paperreed_app_url(restore_super_url),
+        DATABASE_URL=paperreed_app_url(restore_super_url),
         DATABASE_MIGRATION_URL=restore_super_url,
         DATA_DIR=restore_data_dir,
         APP_MASTER_KEY="brand-new-restored-master-key",
@@ -323,7 +324,7 @@ async def test_V13_session_export_sanitized_backup_and_isolated_restore(tmp_path
 
     with open_client(restored_app) as rclient:
         # UserA logs in cleanly on restored instance
-        _login(rclient, "usera")
+        login_with_csrf(rclient, "usera")
 
         # Model keys were scrubbed (must be re-entered)
         models = rclient.get("/api/v1/settings/models").json()
@@ -368,7 +369,7 @@ async def test_V13_session_export_sanitized_backup_and_isolated_restore(tmp_path
         # Cross-tenant isolation holds on restored instance
         rclient.post("/api/v1/auth/logout")
         rclient.headers.pop("X-CSRF-Token", None)
-        _login(rclient, "userb")
+        login_with_csrf(rclient, "userb")
         assert rclient.get(f"/api/v1/documents/{doc_id}").status_code == 404
         assert rclient.get(f"/api/v1/sessions/{sess_id}/export").status_code == 404
 

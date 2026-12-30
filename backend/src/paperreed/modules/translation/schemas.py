@@ -50,7 +50,7 @@ class TranslationArtifactDTO(StrictDTO):
     failed_blocks: int = 0
     flagged_blocks: int = 0
     stale: bool = False
-    blocks: list[TranslatedBlockDTO] = Field(default_factory=list)
+    blocks: list[TranslatedBlockDTO] = Field(default_factory=list[TranslatedBlockDTO])
     updated_at: datetime | None = None
 
 

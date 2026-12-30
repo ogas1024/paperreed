@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from paperreed.modules.indexing.analyzer import analyze_bilingual_v1
 from paperreed.modules.indexing.bm25_cache import CachedChunkSet, build_cached_chunk_set
@@ -25,7 +25,7 @@ def test_scale_bm25_100_and_500_papers_under_1s() -> None:
     for doc_idx in range(500):
         doc_id = uuid4()
         cs_id = uuid4()
-        rows = []
+        rows: list[tuple[UUID, int, dict[str, int], int]] = []
         for c_idx in range(40):
             if doc_idx == 42 and c_idx == 7:
                 rows.append((target_chunk_id, c_idx, target_tf, target_dl))

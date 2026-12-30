@@ -32,7 +32,7 @@ from paperreed.worker.main import WorkerRunner
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
-def _super_db_url() -> str:
+def super_db_url() -> str:
     url = os.environ.get("TEST_DATABASE_URL", "")
     if not url:
         pytest.skip("TEST_DATABASE_URL not set; skipping live PostgreSQL acceptance test.")
@@ -41,7 +41,7 @@ def _super_db_url() -> str:
     return url
 
 
-def _paperreed_app_url(super_url: str) -> str:
+def paperreed_app_url(super_url: str) -> str:
     parsed = urlparse(super_url)
     host_port = f"{parsed.hostname}:{parsed.port or 5432}"
     return urlunparse(parsed._replace(netloc=f"paperreed_app:paperreed_app@{host_port}"))
@@ -82,7 +82,7 @@ def open_client(app: FastAPI) -> Generator[httpx.Client]:
         yield cast(httpx.Client, tc)
 
 
-def _ensure_migrated_and_clean(super_url: str) -> None:
+def ensure_migrated_and_clean(super_url: str) -> None:
     super_engine = create_engine(super_url, isolation_level="AUTOCOMMIT")
     with super_engine.connect() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
@@ -257,9 +257,9 @@ def build_live_env(
     model_gateway: ModelGatewayProtocol | None = None,
     l1_poll_interval_sec: float = 0.0,
 ) -> Generator[LiveEnv]:
-    super_url = _super_db_url()
-    _ensure_migrated_and_clean(super_url)
-    app_url = _paperreed_app_url(super_url)
+    super_url = super_db_url()
+    ensure_migrated_and_clean(super_url)
+    app_url = paperreed_app_url(super_url)
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
 
@@ -304,3 +304,7 @@ def login_client(client: httpx.Client, username: str, password: str) -> str:
     assert resp.status_code == 200, resp.text
     assert "paperreed_session" in resp.cookies
     return str(resp.json()["csrf_token"])
+
+
+def login_with_csrf(client: httpx.Client, username: str, password: str = "password123") -> None:
+    client.headers["X-CSRF-Token"] = login_client(client, username, password)
