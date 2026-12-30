@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { AlertCircle, Eye, EyeOff } from "lucide-react";
 import { useNavigate } from "react-router";
+import { AuthEditorialLayout } from "@/features/auth/LoginPage";
 import { apiClient } from "@/shared/api/client";
 import { setCsrfToken } from "@/shared/api/csrf";
-import { Button, Card, CardContent, Input } from "@/shared/ui";
+import { Button, Input } from "@/shared/ui";
 
 export function SetupPage() {
   const navigate = useNavigate();
@@ -11,6 +13,7 @@ export function SetupPage() {
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -39,82 +42,103 @@ export function SetupPage() {
       });
       if (loginRes.data) {
         setCsrfToken(loginRes.data.csrf_token);
-        await queryClient.invalidateQueries({ queryKey: ["setup", "status"] });
-        await queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
+        queryClient.setQueryData(["setup", "status"], {
+          initialized: true,
+          web_setup_enabled: true,
+        });
+        queryClient.setQueryData(["auth", "me"], loginRes.data);
         void navigate("/library", { replace: true });
       } else {
+        queryClient.setQueryData(["setup", "status"], {
+          initialized: true,
+          web_setup_enabled: true,
+        });
         void navigate("/login", { replace: true });
       }
+    } catch {
+      setError("无法连接到服务，请稍后重试。");
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-[380px] flex-col justify-center gap-6 px-6 py-12">
-      <div className="space-y-1">
-        <span className="font-serif text-[22px] font-semibold tracking-tight text-foreground">
-          PaperReed
-        </span>
-        <p className="text-[13px] text-muted-foreground">创建首个管理员账号</p>
-      </div>
+    <AuthEditorialLayout title="初始化管理员">
+      <form className="flex flex-col gap-4" onSubmit={(e) => void handleSubmit(e)}>
+        <label className="flex flex-col gap-1.5 text-[13px]">
+          <span className="font-medium text-foreground">用户名</span>
+          <Input
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder="admin"
+            required
+            minLength={3}
+            autoFocus
+            autoComplete="username"
+            className="h-9"
+          />
+        </label>
 
-      <Card>
-        <CardContent className="p-5">
-          <form className="flex flex-col gap-4" onSubmit={(e) => void handleSubmit(e)}>
-            <label className="flex flex-col gap-1.5 text-[13px]">
-              <span className="font-medium text-foreground">用户名</span>
-              <Input
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="admin"
-                required
-                minLength={3}
-                autoFocus
-                autoComplete="username"
-              />
-            </label>
-            <label className="flex flex-col gap-1.5 text-[13px]">
-              <span className="font-medium text-foreground">密码</span>
-              <Input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="至少 8 位字符"
-                required
-                minLength={8}
-                autoComplete="new-password"
-              />
-            </label>
-            <label className="flex flex-col gap-1.5 text-[13px]">
-              <span className="font-medium text-foreground">确认密码</span>
-              <Input
-                type="password"
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                placeholder="再次输入密码"
-                required
-                minLength={8}
-                autoComplete="new-password"
-              />
-            </label>
-            {error && (
-              <p className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">
-                {error}
-              </p>
-            )}
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              disabled={submitting}
-              className="mt-1 w-full"
+        <label className="flex flex-col gap-1.5 text-[13px]">
+          <span className="font-medium text-foreground">密码</span>
+          <div className="relative">
+            <Input
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="至少 8 位字符"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              className="h-9 pr-9"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "隐藏密码" : "显示密码"}
+              className="absolute inset-y-0 right-0 flex w-9 cursor-pointer items-center justify-center text-subtle-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:text-foreground"
             >
-              {submitting ? "正在初始化..." : "创建并进入"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-    </main>
+              {showPassword ? (
+                <EyeOff className="size-4" strokeWidth={1.75} />
+              ) : (
+                <Eye className="size-4" strokeWidth={1.75} />
+              )}
+            </button>
+          </div>
+        </label>
+
+        <label className="flex flex-col gap-1.5 text-[13px]">
+          <span className="font-medium text-foreground">确认密码</span>
+          <Input
+            type={showPassword ? "text" : "password"}
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            required
+            minLength={8}
+            autoComplete="new-password"
+            className="h-9"
+          />
+        </label>
+
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          disabled={submitting}
+          className="mt-2 w-full"
+        >
+          {submitting ? "初始化中…" : "创建并进入"}
+        </Button>
+
+        <div className="min-h-[44px]" role="alert" aria-live="polite">
+          {error && (
+            <p className="flex items-start gap-2 rounded-md border border-destructive/25 bg-destructive/5 px-3 py-2 text-[12px] leading-snug text-destructive">
+              <AlertCircle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.75} />
+              <span>{error}</span>
+            </p>
+          )}
+        </div>
+      </form>
+    </AuthEditorialLayout>
   );
 }
