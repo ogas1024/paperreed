@@ -2,6 +2,8 @@
 set -euo pipefail
 
 # Ephemeral seeded sandbox for zero-side-effect manual UAT & rapid iteration.
+# - Enforces single active sandbox by default: starting a new sandbox automatically
+#   stops & wipes any previously running sandbox so old instances never linger.
 # - Runs the latest local backend (--reload), worker, and frontend (Vite HMR)
 # - Uses an in-memory tmpfs PostgreSQL container (--rm) with production init-roles.sql
 # - Uses a temporary DATA_DIR under /tmp
@@ -10,38 +12,100 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
 
+TMP_BASE="${TMPDIR:-/tmp}"
+TMP_BASE="${TMP_BASE%/}"
+STATE_FILE="${TMP_BASE}/paperreed-sandbox.state"
+
 SCENARIO="${SANDBOX_SCENARIO:-demo}"
 SANDBOX_USER="${SANDBOX_USER:-demo}"
 SANDBOX_PASS="${SANDBOX_PASS:-demo123456}"
 OFFLINE_MODE=0
 SYNTHETIC_ONLY=0
 OPEN_BROWSER=0
-DB_PORT_EXPLICIT="${SANDBOX_DB_PORT:-}"
-API_PORT_EXPLICIT="${SANDBOX_API_PORT:-}"
-WEB_PORT_EXPLICIT="${SANDBOX_WEB_PORT:-}"
+DB_PORT="${SANDBOX_DB_PORT:-5433}"
+API_PORT="${SANDBOX_API_PORT:-8001}"
+WEB_PORT="${SANDBOX_WEB_PORT:-5174}"
 
 usage() {
   cat <<'EOF'
-Usage: ./scripts/sandbox.sh [start|clean] [options]
+Usage: ./scripts/sandbox.sh [start|stop|clean] [options]
 
 Commands:
-  start                Start an ephemeral seeded sandbox (default)
-  clean                Force-remove any stray sandbox containers & temp dirs
+  start                Stop any existing sandbox, then start a fresh ephemeral sandbox (default)
+  stop | clean         Stop any running sandbox and wipe all sandbox containers & temp dirs
 
 Options (for start):
   --scenario <name>    Seed scenario: demo (default) | empty
   --offline            Disable .env external LLM/embedding/parser templates
   --synthetic-only     Generate synthetic PDFs instead of loading datasets/papers/
   --open               Open the sandbox Web UI in your default browser once ready
-  --db-port <port>     Pin PostgreSQL port (default: auto from 5433)
-  --api-port <port>    Pin FastAPI port (default: auto from 8001)
-  --web-port <port>    Pin Vite frontend port (default: auto from 5174)
+  --db-port <port>     PostgreSQL port (default: 5433)
+  --api-port <port>    FastAPI port (default: 8001)
+  --web-port <port>    Vite frontend port (default: 5174)
   -h, --help           Show this help message
 EOF
 }
 
-clean_strays() {
-  echo "[sandbox] Cleaning up any stray sandbox containers and temp directories..."
+kill_tree() {
+  local pid="$1"
+  local sig="${2:-TERM}"
+  local child
+  for child in $(pgrep -P "${pid}" 2>/dev/null || true); do
+    kill_tree "${child}" "${sig}"
+  done
+  kill "-${sig}" "${pid}" 2>/dev/null || true
+}
+
+stop_process() {
+  local pid="$1"
+  if [[ -z "${pid}" ]] || [[ "${pid}" == "$$" ]] || ! kill -0 "${pid}" 2>/dev/null; then
+    return
+  fi
+  kill_tree "${pid}" TERM
+  for _ in $(seq 1 25); do
+    if ! kill -0 "${pid}" 2>/dev/null; then
+      break
+    fi
+    sleep 0.1
+  done
+  if kill -0 "${pid}" 2>/dev/null; then
+    kill_tree "${pid}" KILL
+  fi
+  wait "${pid}" 2>/dev/null || true
+}
+
+stop_existing_sandboxes() {
+  local quiet="${1:-0}"
+  local stopped_any=0
+
+  # 1. Stop any sandbox recorded in the state file
+  if [[ -f "${STATE_FILE}" ]]; then
+    local prev_sandbox_pid="" prev_api_pid="" prev_worker_pid="" prev_web_pid=""
+    # shellcheck disable=SC1090
+    source "${STATE_FILE}" 2>/dev/null || true
+    prev_sandbox_pid="${STATE_SANDBOX_PID:-}"
+    prev_api_pid="${STATE_API_PID:-}"
+    prev_worker_pid="${STATE_WORKER_PID:-}"
+    prev_web_pid="${STATE_WEB_PID:-}"
+    for pid in "${prev_sandbox_pid}" "${prev_web_pid}" "${prev_worker_pid}" "${prev_api_pid}"; do
+      if [[ -n "${pid}" ]] && [[ "${pid}" != "$$" ]] && kill -0 "${pid}" 2>/dev/null; then
+        stop_process "${pid}"
+        stopped_any=1
+      fi
+    done
+    rm -f "${STATE_FILE}"
+  fi
+
+  # 2. Stop any other running scripts/sandbox.sh instances (e.g. legacy runs without state file)
+  local pid
+  for pid in $(pgrep -f "scripts/sandbox\.sh" 2>/dev/null || true); do
+    if [[ "${pid}" != "$$" ]] && [[ "${pid}" != "${PPID}" ]]; then
+      stop_process "${pid}"
+      stopped_any=1
+    fi
+  done
+
+  # 3. Remove any sandbox PostgreSQL containers (labeled or legacy naming)
   local containers
   containers="$(
     {
@@ -52,27 +116,39 @@ clean_strays() {
   if [[ -n "${containers}" ]]; then
     # shellcheck disable=SC2086
     docker rm -f ${containers} >/dev/null 2>&1 || true
-    echo "[sandbox] Removed containers: $(echo "${containers}" | tr '\n' ' ')"
-  else
-    echo "[sandbox] No stray sandbox containers found."
+    stopped_any=1
+    if [[ "${quiet}" -eq 0 ]]; then
+      echo "[sandbox] Removed containers: $(echo "${containers}" | tr '\n' ' ')"
+    fi
   fi
 
-  local tmp_base="${TMPDIR:-/tmp}"
-  tmp_base="${tmp_base%/}"
+  # 4. Remove any leftover temporary sandbox data directories
   local removed_dirs=0
   shopt -s nullglob
-  for dir in "${tmp_base}"/paperreed-sandbox.*; do
-    rm -rf "${dir}"
-    removed_dirs=$((removed_dirs + 1))
+  for dir in "${TMP_BASE}"/paperreed-sandbox.*; do
+    if [[ "${dir}" != "${STATE_FILE}" ]]; then
+      rm -rf "${dir}"
+      removed_dirs=$((removed_dirs + 1))
+      stopped_any=1
+    fi
   done
   shopt -u nullglob
-  echo "[sandbox] Removed ${removed_dirs} temporary sandbox directorie(s)."
+
+  if [[ "${quiet}" -eq 0 ]]; then
+    if [[ "${stopped_any}" -eq 1 ]]; then
+      echo "[sandbox] Stopped existing sandbox processes and removed ${removed_dirs} temp dir(s)."
+    else
+      echo "[sandbox] No running or stray sandbox found."
+    fi
+  elif [[ "${stopped_any}" -eq 1 ]]; then
+    echo "[sandbox] Replaced previously running sandbox instance."
+  fi
 }
 
 COMMAND="start"
 if [[ $# -gt 0 ]]; then
   case "$1" in
-    start|clean)
+    start|stop|clean)
       COMMAND="$1"
       shift
       ;;
@@ -102,15 +178,15 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --db-port)
-      DB_PORT_EXPLICIT="${2:?--db-port requires a port}"
+      DB_PORT="${2:?--db-port requires a port}"
       shift 2
       ;;
     --api-port)
-      API_PORT_EXPLICIT="${2:?--api-port requires a port}"
+      API_PORT="${2:?--api-port requires a port}"
       shift 2
       ;;
     --web-port)
-      WEB_PORT_EXPLICIT="${2:?--web-port requires a port}"
+      WEB_PORT="${2:?--web-port requires a port}"
       shift 2
       ;;
     -h|--help)
@@ -125,8 +201,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ "${COMMAND}" == "clean" ]]; then
-  clean_strays
+if [[ "${COMMAND}" == "stop" || "${COMMAND}" == "clean" ]]; then
+  stop_existing_sandboxes 0
   exit 0
 fi
 
@@ -135,40 +211,18 @@ if [[ "${SCENARIO}" != "demo" && "${SCENARIO}" != "empty" ]]; then
   exit 2
 fi
 
-port_in_use() {
-  lsof -iTCP:"$1" -sTCP:LISTEN -n -P >/dev/null 2>&1
-}
+# Always stop any previously running sandbox first so old instances never linger
+stop_existing_sandboxes 1
 
-pick_free_port() {
-  local preferred="$1"
-  local explicit="$2"
-  local label="$3"
-  if [[ -n "${explicit}" ]]; then
-    if port_in_use "${explicit}"; then
-      echo "[sandbox] ERROR: pinned ${label} port ${explicit} is already in use." >&2
-      exit 1
-    fi
-    echo "${explicit}"
-    return
+for port in "${DB_PORT}" "${API_PORT}" "${WEB_PORT}"; do
+  if lsof -iTCP:"${port}" -sTCP:LISTEN -n -P >/dev/null 2>&1; then
+    echo "[sandbox] ERROR: port ${port} is already in use by another process." >&2
+    lsof -iTCP:"${port}" -sTCP:LISTEN -n -P >&2 || true
+    exit 1
   fi
-  local p="${preferred}"
-  while port_in_use "${p}"; do
-    p=$((p + 1))
-    if [[ "${p}" -gt $((preferred + 50)) ]]; then
-      echo "[sandbox] ERROR: could not find a free ${label} port near ${preferred}." >&2
-      exit 1
-    fi
-  done
-  echo "${p}"
-}
-
-DB_PORT="$(pick_free_port 5433 "${DB_PORT_EXPLICIT}" "DB")"
-API_PORT="$(pick_free_port 8001 "${API_PORT_EXPLICIT}" "API")"
-WEB_PORT="$(pick_free_port 5174 "${WEB_PORT_EXPLICIT}" "Web")"
+done
 
 DB_CONTAINER="paperreed-sandbox-db-$$"
-TMP_BASE="${TMPDIR:-/tmp}"
-TMP_BASE="${TMP_BASE%/}"
 SANDBOX_DATA_DIR="$(mktemp -d "${TMP_BASE}/paperreed-sandbox.XXXXXX")"
 
 API_PID=""
@@ -176,32 +230,15 @@ WORKER_PID=""
 WEB_PID=""
 CLEANED_UP=0
 
-kill_tree() {
-  local pid="$1"
-  local sig="${2:-TERM}"
-  local child
-  for child in $(pgrep -P "${pid}" 2>/dev/null || true); do
-    kill_tree "${child}" "${sig}"
-  done
-  kill "-${sig}" "${pid}" 2>/dev/null || true
-}
-
-stop_process() {
-  local pid="$1"
-  if [[ -z "${pid}" ]] || ! kill -0 "${pid}" 2>/dev/null; then
-    return
-  fi
-  kill_tree "${pid}" TERM
-  for _ in $(seq 1 20); do
-    if ! kill -0 "${pid}" 2>/dev/null; then
-      break
-    fi
-    sleep 0.1
-  done
-  if kill -0 "${pid}" 2>/dev/null; then
-    kill_tree "${pid}" KILL
-  fi
-  wait "${pid}" 2>/dev/null || true
+write_state() {
+  cat >"${STATE_FILE}" <<EOF
+STATE_SANDBOX_PID=$$
+STATE_API_PID=${API_PID}
+STATE_WORKER_PID=${WORKER_PID}
+STATE_WEB_PID=${WEB_PID}
+STATE_DB_CONTAINER=${DB_CONTAINER}
+STATE_DATA_DIR=${SANDBOX_DATA_DIR}
+EOF
 }
 
 cleanup() {
@@ -216,10 +253,14 @@ cleanup() {
   stop_process "${API_PID}"
   docker rm -f "${DB_CONTAINER}" >/dev/null 2>&1 || true
   rm -rf "${SANDBOX_DATA_DIR}"
+  if [[ -f "${STATE_FILE}" ]] && grep -q "^STATE_SANDBOX_PID=$$\$" "${STATE_FILE}" 2>/dev/null; then
+    rm -f "${STATE_FILE}"
+  fi
   echo "[sandbox] Cleanly removed processes, DB container (${DB_CONTAINER}), and ${SANDBOX_DATA_DIR}."
 }
 
 trap cleanup EXIT INT TERM
+write_state
 
 ADMIN_DB_PASS="$(openssl rand -hex 24)"
 APP_DB_PASS="$(openssl rand -hex 24)"
@@ -299,6 +340,8 @@ VITE_API_TARGET="http://127.0.0.1:${API_PORT}" \
   >"${SANDBOX_DATA_DIR}/web.log" 2>&1 &
 WEB_PID=$!
 
+write_state
+
 for _ in $(seq 1 40); do
   if curl -fsS "http://127.0.0.1:${API_PORT}/api/v1/health" >/dev/null 2>&1 \
     && curl -fsS "http://127.0.0.1:${WEB_PORT}/" >/dev/null 2>&1; then
@@ -338,7 +381,7 @@ cat <<EOF
   Logs     : ${SANDBOX_DATA_DIR}/{api,worker,web}.log
 --------------------------------------------------------------------
   Code edits hot-reload automatically.
-  Press Ctrl-C to stop and cleanly wipe everything.
+  Press Ctrl-C (or run 'mise run sandbox:stop') to stop and wipe all.
 ====================================================================
 
 EOF

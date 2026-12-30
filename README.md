@@ -58,13 +58,13 @@ docker compose run --rm ops backup create --output "/backup/paperreed-$(date +%Y
 
 后端使用 Python 3.13 和 uv，前端使用 Node.js 和 pnpm。安装依赖后可通过 `uv run --directory backend paperreed --help` 查看命令。数据库测试会清空测试数据，务必将 `TEST_DATABASE_URL` 指向独立的测试实例。
 
-快速启动带预置测试数据、无后效性（内存 tmpfs 数据库 + 临时数据目录，热重载最新代码，`Ctrl-C` 即彻底清理）的本地沙盒：
+快速启动带预置测试数据、无后效性（内存 tmpfs 数据库 + 临时数据目录，热重载最新代码，`Ctrl-C` 即彻底清理）的本地沙盒；每次启动会自动停掉并清理旧沙盒，避免残留实例：
 
 ```bash
-mise run sandbox          # 启动预置示例数据（默认账号 demo / demo123456）
+mise run sandbox          # 替换旧沙盒并启动预置示例数据（默认账号 demo / demo123456）
 mise run sandbox:empty    # 仅创建管理员账号的空白沙盒
 mise run sandbox:offline  # 禁用 .env 外部模型模板的纯离线沙盒
-mise run sandbox:clean    # 强制清理异常退出残留的沙盒容器与临时目录
+mise run sandbox:stop     # 停止当前沙盒并彻底清理所有进程、容器与临时目录（同 sandbox:clean）
 ```
 
 - [系统架构](docs/architecture.md) · [设计决策](docs/decisions.md) · [产品路线图](docs/roadmap.md) · [界面规范](DESIGN.md)

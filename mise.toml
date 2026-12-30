@@ -5,17 +5,21 @@ node = "lts"
 pnpm = "latest"
 
 [tasks.sandbox]
-description = "Start an ephemeral seeded PaperReed sandbox with hot-reload (auto-wipes on Ctrl-C)"
+description = "Stop any old sandbox and start a fresh ephemeral seeded sandbox (auto-wipes on Ctrl-C)"
 run = "./scripts/sandbox.sh"
 
 [tasks."sandbox:empty"]
-description = "Start an empty ephemeral PaperReed sandbox (admin login only)"
+description = "Stop any old sandbox and start an empty ephemeral sandbox (admin login only)"
 run = "./scripts/sandbox.sh --scenario empty"
 
 [tasks."sandbox:offline"]
-description = "Start an ephemeral seeded sandbox with .env external model templates disabled"
+description = "Stop any old sandbox and start a seeded sandbox with .env external model templates disabled"
 run = "./scripts/sandbox.sh --offline"
 
+[tasks."sandbox:stop"]
+description = "Stop any running sandbox and wipe all sandbox containers and /tmp data dirs"
+run = "./scripts/sandbox.sh stop"
+
 [tasks."sandbox:clean"]
-description = "Force-remove any stray ephemeral sandbox containers and /tmp data dirs"
+description = "Alias for sandbox:stop — force-clean all sandbox processes, containers, and /tmp dirs"
 run = "./scripts/sandbox.sh clean"
