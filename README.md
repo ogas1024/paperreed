@@ -58,8 +58,7 @@ docker compose run --rm ops backup create --output "/backup/paperreed-$(date +%Y
 
 后端使用 Python 3.13 和 uv，前端使用 Node.js 和 pnpm。安装依赖后可通过 `uv run --directory backend paperreed --help` 查看命令。数据库测试会清空测试数据，务必将 `TEST_DATABASE_URL` 指向独立的测试实例。
 
-- [需求规格](docs/需求分析/毕设需求规格说明书.md) · [产品需求](docs/需求分析/完整产品需求.md) · [设计决策](docs/需求分析/需求决策与演进记录.md)
-- [系统架构与验证步骤](docs/架构与选型/系统架构与数据模型设计.md) · [界面规范](DESIGN.md)
+- [系统架构](docs/architecture.md) · [设计决策](docs/decisions.md) · [产品路线图](docs/roadmap.md) · [界面规范](DESIGN.md)
 - [实验语料](datasets/README.md) · [开发题集](experiments/questions/llie-dev.jsonl) · [解析验证报告](spikes/pdf_parser_benchmark/REPORT.md)
 
 ## 许可证

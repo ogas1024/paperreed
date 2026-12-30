@@ -1,16 +1,14 @@
 # AGENTS.md
 
-Use **PaperReed** for the product and `paperreed` for the Python package, CLI and Compose project.
+Use **PaperReed** for the product and `paperreed` for the Python package, CLI, and Compose project.
 
 ## Context Pointers
 
-- **Milestone-1 SRS (`docs/需求分析/毕设需求规格说明书.md`)**: Authoritative contract when designing schemas, APIs, UI state machines, Agent tools, acceptance tests (`V01`–`V14`), or evaluation CLI (`EXP-001`).
-- **System Architecture & Data Model (`docs/架构与选型/系统架构与数据模型设计.md`)**: Finalized implementation baseline (10 invariants §0, RLS §3, 38-table DDL §4, protocols §5–§6, EXP-001 §7, quality gates §10, and S1–S5 slice plan §11).
-- **Architecture Decisions (`docs/需求分析/需求决策与演进记录.md`)**: Read before choosing PDF parsers, translation pipelines, chunk-to-block mappings, or scope boundaries.
-- **Long-Term PRD (`docs/需求分析/完整产品需求.md`)**: Consult only when designing extension seams for Milestone 2 (`AGENTS.md` hierarchy, `SKILL.md`, MCP server, external Harness, code repo L4, LaTeX workspace).
+- **System Architecture (`docs/architecture.md`)**: Authoritative baseline for the 10 architectural invariants, PostgreSQL `FORCE RLS` tenant isolation, module boundaries (`import-linter`), deployment topology, and CI quality gates.
+- **Architecture Decisions (`docs/decisions.md`)**: Read before changing PDF parsers, `DocumentBlock` IR / anchoring, retrieval indexing, translation pipelines, or scope boundaries.
+- **Product Roadmap (`docs/roadmap.md`)**: Current v0.1 baseline and v0.2+ extension seams (`AGENTS.md` hierarchy, `SKILL.md`, MCP server, external Harness, code repo alignment, LaTeX workspace).
 - **Frontend Design System (`DESIGN.md`)**: Read before creating or styling UI screens, components, or theme tokens (paired with `frontend/src/shared/styles/theme.css` and `frontend/src/shared/ui/`).
-
-Treat local research notes, original interviews and archived drafts as read-only. Follow the SRS when requirements conflict.
+- **Parser Benchmark (`spikes/pdf_parser_benchmark/REPORT.md`)**: Empirical comparison behind the L0/L1 parser choices.
 
 ## Architectural Invariants
 
@@ -22,4 +20,4 @@ Treat local research notes, original interviews and archived drafts as read-only
 
 ## Git & Delivery Workflow
 
-- **Agent-managed Git**: The agent owns all local git operations (staging, committing with clear conventional commit messages after each verified slice passes all §10 quality gates); the user only steers slice cadence. Never push to remote unless explicitly requested.
+- **Agent-managed Git**: The agent owns local git operations (staging and committing with clear conventional commit messages after passing all quality gates). Never push to remote unless explicitly requested.

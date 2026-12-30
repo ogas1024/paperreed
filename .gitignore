@@ -5,12 +5,9 @@
 *.pem
 *.key
 
-# Local research materials
-school/
-/docs/产品构想/
-/docs/架构与选型/archive/
+# Private thesis/school writing workspace (managed in its own private Git repo)
+/school/
 /experiments/questions/llie-v1.jsonl
-docs/需求分析/评审上下文/
 
 # Local datasets & large binary fixtures (keep manifest & README, ignore bulky files if committed)
 datasets/papers/
@@ -57,6 +54,3 @@ dist/
 *.pfx
 /compose.override.yaml
 /docker-compose.override.yml
-
-# Private thesis/school writing workspace (managed in its own private Git repo)
-/school/

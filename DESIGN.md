@@ -91,6 +91,6 @@ Style all components exclusively through semantic Tailwind classes backed by `th
 
 ## 5. Layout Principles
 
-- **Desktop-first**: Optimize for viewports `>= 1280px` and `14"` split-screen laptops; follow view contracts in `docs/需求分析/毕设需求规格说明书.md` §3.
+- **Desktop-first**: Optimize for viewports `>= 1280px` and `14"` split-screen laptops with predictable multi-pane reader layouts.
 - **Chrome heights**: Top app tab bar `36px`; secondary view/reader toolbars `40px`–`44px`.
 - **Themeability boundary**: Keep all visual tokens in `frontend/src/shared/styles/theme.css` and reusable styling in `frontend/src/shared/ui/` so theme swaps or Stitch-driven layout refreshes leave feature hooks, stores, and API clients untouched.
