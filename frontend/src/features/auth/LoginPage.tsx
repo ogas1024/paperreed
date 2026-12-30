@@ -7,6 +7,11 @@ import { apiClient } from "@/shared/api/client";
 import { setCsrfToken } from "@/shared/api/csrf";
 import { Button, Input } from "@/shared/ui";
 
+const editorialIllustration = new URL(
+  "./paperreed-auth-editorial.jpg",
+  import.meta.url,
+).href;
+
 function BrandMark() {
   return (
     <svg
@@ -33,52 +38,6 @@ function BrandMark() {
   );
 }
 
-function EditorialSpecimen() {
-  return (
-    <div
-      aria-hidden="true"
-      className="w-full max-w-[420px] rounded-lg border border-border bg-card px-8 py-8"
-    >
-      <div className="flex items-center justify-between border-b border-border pb-3 font-mono text-[11px] tracking-wide text-subtle-foreground">
-        <span>§ 2.1</span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-highlight" />
-          p. 04
-        </span>
-      </div>
-
-      <div className="mt-6 space-y-5">
-        <div className="space-y-2">
-          <div className="h-3.5 w-[78%] rounded-[3px] bg-foreground/85" />
-          <div className="h-3.5 w-[52%] rounded-[3px] bg-foreground/85" />
-        </div>
-
-        <div className="space-y-2.5 pt-1">
-          <div className="h-2 w-full rounded-[2px] bg-muted" />
-          <div className="h-2 w-[94%] rounded-[2px] bg-muted" />
-          <div className="flex items-center gap-1.5">
-            <div className="h-2 w-[26%] rounded-[2px] bg-muted" />
-            <div className="h-3.5 w-[56%] rounded-[3px] border border-highlight/35 bg-highlight-soft" />
-            <div className="h-2 w-[14%] rounded-[2px] bg-muted" />
-          </div>
-          <div className="h-2 w-[88%] rounded-[2px] bg-muted" />
-          <div className="h-2 w-[64%] rounded-[2px] bg-muted" />
-        </div>
-
-        <div className="grid grid-cols-[1fr_auto] items-center gap-4 border-t border-border pt-4">
-          <div className="space-y-2">
-            <div className="h-2 w-[82%] rounded-[2px] bg-muted" />
-            <div className="h-2 w-[58%] rounded-[2px] bg-muted" />
-          </div>
-          <span className="rounded bg-surface px-2 py-1 font-mono text-[11px] text-muted-foreground">
-            [1]
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 interface AuthEditorialLayoutProps {
   title: string;
   children: ReactNode;
@@ -87,16 +46,21 @@ interface AuthEditorialLayoutProps {
 export function AuthEditorialLayout({ title, children }: AuthEditorialLayoutProps) {
   return (
     <main className="grid min-h-screen w-full bg-background text-foreground lg:grid-cols-[1.08fr_0.92fr]">
-      <aside className="hidden flex-col justify-between border-r border-border bg-surface px-12 py-10 lg:flex xl:px-16">
-        <div className="flex items-center gap-2.5 text-foreground">
+      <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-border bg-surface px-12 py-10 lg:flex xl:px-16">
+        <div className="relative z-10 flex items-center gap-2.5 text-foreground">
           <BrandMark />
           <span className="font-serif text-[19px] font-semibold tracking-[-0.015em]">
             PaperReed
           </span>
         </div>
 
-        <div className="flex flex-1 items-center justify-center py-10">
-          <EditorialSpecimen />
+        <div className="flex flex-1 items-center justify-center">
+          <img
+            src={editorialIllustration}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none max-h-[76vh] w-full max-w-[540px] select-none object-contain"
+          />
         </div>
 
         <div className="h-6" aria-hidden="true" />
