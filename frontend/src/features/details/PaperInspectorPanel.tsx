@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router";
 import { SummaryCard } from "@/features/details/SummaryCard";
+import { InlineMarkdownText } from "@/features/notes/InlineMarkdownText";
 import { NoteEditorPane } from "@/features/notes/NoteEditorPane";
 import { apiClient, attachDocumentPdf } from "@/shared/api/client";
 import type { components } from "@/shared/api/generated/schema";
@@ -244,7 +245,7 @@ export function PaperInspectorPanel({
           scope_type: "document",
           doc_id: docId,
           title: "精读笔记",
-          body_md: `# ${docQuery.data?.title ?? "精读笔记"}\n\n`,
+          body_md: "",
         },
       });
       if (error || !data) throw new Error("创建笔记失败");
@@ -811,7 +812,7 @@ export function PaperInspectorPanel({
                           className="size-3.5 shrink-0 text-muted-foreground"
                           strokeWidth={1.75}
                         />
-                        <span className="truncate">{n.title}</span>
+                        <InlineMarkdownText text={n.title} className="truncate" />
                       </button>
                     </li>
                   ))}
