@@ -1,16 +1,15 @@
 import { useEffect, useRef } from "react";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
-import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap, placeholder as cmPlaceholder } from "@codemirror/view";
-import { livePreviewExtension } from "@/features/notes/livePreview";
+import { livePreviewExtension, sourceModeExtension } from "@/features/notes/livePreview";
 
 const baseEditorTheme = EditorView.theme({
   "&": {
     height: "100%",
-    backgroundColor: "#FFFFFF",
-    color: "#141413",
+    backgroundColor: "var(--color-card)",
+    color: "var(--color-foreground)",
   },
   ".cm-scroller": {
     overflow: "auto",
@@ -19,27 +18,18 @@ const baseEditorTheme = EditorView.theme({
     outline: "none",
   },
   ".cm-selectionBackground, ::selection": {
-    backgroundColor: "#FBF0DF !important",
+    backgroundColor: "var(--color-highlight-soft) !important",
   },
   ".cm-activeLine": {
-    backgroundColor: "#FAF9F5",
+    backgroundColor: "transparent",
+  },
+  ".cm-placeholder": {
+    color: "var(--color-subtle-foreground)",
   },
   ".cm-gutters": {
-    backgroundColor: "#F4F2EC",
-    color: "#8A8881",
-    borderRight: "1px solid #E5E2D9",
-  },
-});
-
-const sourceModeTheme = EditorView.theme({
-  "&": {
-    fontSize: "13px",
-    fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
-  },
-  ".cm-content": {
-    padding: "14px 16px",
-    lineHeight: "1.7",
-    caretColor: "#141413",
+    backgroundColor: "var(--color-surface)",
+    color: "var(--color-subtle-foreground)",
+    borderRight: "1px solid var(--color-border)",
   },
 });
 
@@ -86,10 +76,9 @@ export function CodeMirrorEditor({
       extensions: [
         history(),
         markdown(),
-        syntaxHighlighting(defaultHighlightStyle),
         baseEditorTheme,
         modeCompartmentRef.current.of(
-          livePreview ? livePreviewExtension() : sourceModeTheme,
+          livePreview ? livePreviewExtension() : sourceModeExtension(),
         ),
         EditorView.lineWrapping,
         cmPlaceholder(placeholder),
@@ -119,7 +108,7 @@ export function CodeMirrorEditor({
     if (!view) return;
     view.dispatch({
       effects: modeCompartmentRef.current.reconfigure(
-        livePreview ? livePreviewExtension() : sourceModeTheme,
+        livePreview ? livePreviewExtension() : sourceModeExtension(),
       ),
     });
   }, [livePreview]);

@@ -112,10 +112,16 @@ function rangeTouchesSelection(
   return false;
 }
 
-function buildLiveDecorations(state: {
-  doc: { toString(): string; lines: number; line(n: number): { from: number; to: number; text: string; number: number } };
+interface DocLike {
+  doc: {
+    toString(): string;
+    lines: number;
+    line(n: number): { from: number; to: number; text: string; number: number };
+  };
   selection: { ranges: readonly { from: number; to: number }[] };
-}): DecorationSet {
+}
+
+function buildLiveDecorations(state: DocLike): DecorationSet {
   const ranges = state.selection.ranges;
   const text = state.doc.toString();
   const decos: Range<Decoration>[] = [];
@@ -151,8 +157,15 @@ function buildLiveDecorations(state: {
     const lineActive = rangeTouchesSelection(line.from, line.to, ranges);
 
     if (/^\s*```/.test(lineText)) {
-      inCodeFence = !inCodeFence;
-      decos.push(Decoration.line({ class: "cm-live-code-fence" }).range(line.from));
+      const opening: boolean = !inCodeFence;
+      inCodeFence = opening;
+      decos.push(
+        Decoration.line({
+          class: opening
+            ? "cm-live-code-fence cm-live-code-fence-start"
+            : "cm-live-code-fence cm-live-code-fence-end",
+        }).range(line.from),
+      );
       continue;
     }
 
@@ -162,6 +175,7 @@ function buildLiveDecorations(state: {
     }
 
     if (insideBlockMath(line.from)) {
+      decos.push(Decoration.line({ class: "cm-live-math-source" }).range(line.from));
       continue;
     }
 
@@ -169,6 +183,8 @@ function buildLiveDecorations(state: {
     if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(lineText)) {
       if (!lineActive) {
         decos.push(Decoration.replace({ widget: new HrWidget() }).range(line.from, line.to));
+      } else {
+        decos.push(Decoration.mark({ class: "cm-live-syntax" }).range(line.from, line.to));
       }
       continue;
     }
@@ -182,6 +198,13 @@ function buildLiveDecorations(state: {
         decos.push(
           Decoration.replace({}).range(line.from, line.from + headingMatch[0].length),
         );
+      } else {
+        decos.push(
+          Decoration.mark({ class: "cm-live-heading-marker" }).range(
+            line.from,
+            line.from + headingMatch[0].length,
+          ),
+        );
       }
     }
 
@@ -191,6 +214,13 @@ function buildLiveDecorations(state: {
       decos.push(Decoration.line({ class: "cm-live-quote" }).range(line.from));
       if (!lineActive) {
         decos.push(Decoration.replace({}).range(line.from, line.from + quoteMatch[0].length));
+      } else {
+        decos.push(
+          Decoration.mark({ class: "cm-live-syntax" }).range(
+            line.from,
+            line.from + quoteMatch[0].length,
+          ),
+        );
       }
     }
 
@@ -204,6 +234,8 @@ function buildLiveDecorations(state: {
       const boxTo = boxFrom + boxStr.length;
       if (!lineActive) {
         decos.push(Decoration.replace({}).range(line.from, boxFrom));
+      } else {
+        decos.push(Decoration.mark({ class: "cm-live-syntax" }).range(line.from, boxFrom));
       }
       decos.push(
         Decoration.replace({
@@ -216,12 +248,16 @@ function buildLiveDecorations(state: {
     } else {
       // Plain unordered list bullet
       const bulletMatch = /^(\s*)([-*+])(\s+)/.exec(lineText);
-      if (bulletMatch && !lineActive) {
+      if (bulletMatch) {
         const bulletFrom = line.from + (bulletMatch[1]?.length ?? 0);
         const bulletTo = bulletFrom + (bulletMatch[2]?.length ?? 1);
-        decos.push(
-          Decoration.replace({ widget: new BulletWidget() }).range(bulletFrom, bulletTo),
-        );
+        if (!lineActive) {
+          decos.push(
+            Decoration.replace({ widget: new BulletWidget() }).range(bulletFrom, bulletTo),
+          );
+        } else {
+          decos.push(Decoration.mark({ class: "cm-live-syntax" }).range(bulletFrom, bulletTo));
+        }
       }
     }
 
@@ -237,6 +273,9 @@ function buildLiveDecorations(state: {
       if (!rangeTouchesSelection(from, to, ranges)) {
         decos.push(Decoration.replace({}).range(from, from + 1));
         decos.push(Decoration.replace({}).range(to - 1, to));
+      } else {
+        decos.push(Decoration.mark({ class: "cm-live-syntax" }).range(from, from + 1));
+        decos.push(Decoration.mark({ class: "cm-live-syntax" }).range(to - 1, to));
       }
     }
 
@@ -258,6 +297,8 @@ function buildLiveDecorations(state: {
             widget: new MathWidget(latex, false, from),
           }).range(from, to),
         );
+      } else {
+        decos.push(Decoration.mark({ class: "cm-live-math-source-inline" }).range(from, to));
       }
     }
 
@@ -272,6 +313,9 @@ function buildLiveDecorations(state: {
       if (!rangeTouchesSelection(from, to, ranges)) {
         decos.push(Decoration.replace({}).range(from, from + 2));
         decos.push(Decoration.replace({}).range(to - 2, to));
+      } else {
+        decos.push(Decoration.mark({ class: "cm-live-syntax" }).range(from, from + 2));
+        decos.push(Decoration.mark({ class: "cm-live-syntax" }).range(to - 2, to));
       }
     }
 
@@ -286,6 +330,9 @@ function buildLiveDecorations(state: {
       if (!rangeTouchesSelection(from, to, ranges)) {
         decos.push(Decoration.replace({}).range(from, from + 1));
         decos.push(Decoration.replace({}).range(to - 1, to));
+      } else {
+        decos.push(Decoration.mark({ class: "cm-live-syntax" }).range(from, from + 1));
+        decos.push(Decoration.mark({ class: "cm-live-syntax" }).range(to - 1, to));
       }
     }
 
@@ -300,7 +347,57 @@ function buildLiveDecorations(state: {
       if (!rangeTouchesSelection(from, to, ranges)) {
         decos.push(Decoration.replace({}).range(from, from + 2));
         decos.push(Decoration.replace({}).range(to - 2, to));
+      } else {
+        decos.push(Decoration.mark({ class: "cm-live-syntax" }).range(from, from + 2));
+        decos.push(Decoration.mark({ class: "cm-live-syntax" }).range(to - 2, to));
       }
+    }
+  }
+
+  return Decoration.set(decos, true);
+}
+
+// Quiet warm-ivory syntax tinting for Source mode (zero harsh blues/reds/underlines)
+function buildSourceDecorations(state: DocLike): DecorationSet {
+  const decos: Range<Decoration>[] = [];
+  let inCodeFence = false;
+
+  for (let lineNo = 1; lineNo <= state.doc.lines; lineNo++) {
+    const line = state.doc.line(lineNo);
+    const lineText = line.text;
+
+    if (/^\s*```/.test(lineText)) {
+      inCodeFence = !inCodeFence;
+      decos.push(Decoration.line({ class: "cm-src-muted" }).range(line.from));
+      continue;
+    }
+
+    if (inCodeFence) {
+      decos.push(Decoration.line({ class: "cm-src-code" }).range(line.from));
+      continue;
+    }
+
+    const headingMatch = /^(#{1,6})(\s+)/.exec(lineText);
+    if (headingMatch) {
+      decos.push(Decoration.line({ class: "cm-src-heading" }).range(line.from));
+      decos.push(
+        Decoration.mark({ class: "cm-src-muted" }).range(
+          line.from,
+          line.from + headingMatch[0].length,
+        ),
+      );
+      continue;
+    }
+
+    const quoteMatch = /^>\s?/.exec(lineText);
+    if (quoteMatch) {
+      decos.push(Decoration.line({ class: "cm-src-quote" }).range(line.from));
+      decos.push(
+        Decoration.mark({ class: "cm-src-muted" }).range(
+          line.from,
+          line.from + quoteMatch[0].length,
+        ),
+      );
     }
   }
 
@@ -320,119 +417,237 @@ const livePreviewField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+const sourceDecorationsField = StateField.define<DecorationSet>({
+  create(state) {
+    return buildSourceDecorations(state);
+  },
+  update(value, tr) {
+    if (tr.docChanged) {
+      return buildSourceDecorations(tr.state);
+    }
+    return value;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
 const livePreviewTheme = EditorView.theme({
   "&": {
-    fontFamily: '"Inter", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif',
+    fontFamily: "var(--font-sans)",
     fontSize: "14px",
   },
   ".cm-content": {
-    padding: "16px 20px",
+    padding: "18px 22px 48px",
     lineHeight: "1.75",
     maxWidth: "70ch",
+    caretColor: "var(--color-foreground)",
+  },
+  ".cm-line": {
+    paddingLeft: "0",
+    paddingRight: "0",
+  },
+  ".cm-live-syntax": {
+    color: "var(--color-subtle-foreground)",
+    fontWeight: "400",
+  },
+  ".cm-live-heading-marker": {
+    color: "var(--color-subtle-foreground)",
+    fontFamily: "var(--font-mono)",
+    fontSize: "0.72em",
+    fontWeight: "400",
   },
   ".cm-live-h1": {
-    fontFamily: '"Source Serif 4", "Noto Serif SC", Georgia, "Songti SC", serif',
+    fontFamily: "var(--font-serif)",
     fontSize: "1.45em",
     fontWeight: "600",
     lineHeight: "1.35",
     paddingTop: "8px",
     paddingBottom: "4px",
-    color: "#141413",
+    color: "var(--color-foreground)",
+    textDecoration: "none",
   },
   ".cm-live-h2": {
-    fontFamily: '"Source Serif 4", "Noto Serif SC", Georgia, "Songti SC", serif',
-    fontSize: "1.2em",
+    fontFamily: "var(--font-serif)",
+    fontSize: "1.22em",
     fontWeight: "600",
     lineHeight: "1.4",
-    paddingTop: "10px",
-    paddingBottom: "2px",
-    color: "#141413",
+    paddingTop: "12px",
+    paddingBottom: "3px",
+    color: "var(--color-foreground)",
+    textDecoration: "none",
   },
   ".cm-live-h3": {
-    fontFamily: '"Source Serif 4", "Noto Serif SC", Georgia, "Songti SC", serif',
-    fontSize: "1.06em",
+    fontFamily: "var(--font-serif)",
+    fontSize: "1.08em",
     fontWeight: "600",
     lineHeight: "1.45",
-    paddingTop: "6px",
-    color: "#141413",
+    paddingTop: "8px",
+    paddingBottom: "2px",
+    color: "var(--color-foreground)",
+    textDecoration: "none",
   },
   ".cm-live-h4": {
     fontWeight: "600",
-    color: "#141413",
+    paddingTop: "6px",
+    color: "var(--color-foreground)",
+    textDecoration: "none",
+  },
+  ".cm-live-h1 .katex, .cm-live-h2 .katex, .cm-live-h3 .katex": {
+    fontSize: "0.95em",
+    lineHeight: "1",
   },
   ".cm-live-bold": {
-    fontWeight: "600",
-    color: "#141413",
+    fontWeight: "700",
+    color: "var(--color-foreground)",
   },
   ".cm-live-italic": {
     fontStyle: "italic",
   },
   ".cm-live-strike": {
     textDecoration: "line-through",
-    color: "#8A8881",
+    color: "var(--color-subtle-foreground)",
   },
   ".cm-live-inline-code": {
-    fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
-    fontSize: "0.88em",
-    backgroundColor: "#F4F2EC",
+    fontFamily: "var(--font-mono)",
+    fontSize: "0.86em",
+    backgroundColor: "var(--color-surface)",
     borderRadius: "4px",
-    padding: "1px 4px",
-    color: "#141413",
+    padding: "1px 5px",
+    color: "var(--color-foreground)",
   },
   ".cm-live-quote": {
-    borderLeft: "2px solid #D1CDC2",
+    borderLeft: "2px solid var(--color-border-strong)",
     paddingLeft: "12px !important",
-    color: "#5E5D59",
+    color: "var(--color-muted-foreground)",
   },
   ".cm-live-code-fence": {
-    fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
-    fontSize: "12px",
-    color: "#8A8881",
+    fontFamily: "var(--font-mono)",
+    fontSize: "11.5px",
+    lineHeight: "1.5",
+    color: "var(--color-subtle-foreground)",
+    backgroundColor: "var(--color-surface)",
+    paddingLeft: "12px !important",
+    paddingRight: "12px !important",
+  },
+  ".cm-live-code-fence-start": {
+    marginTop: "6px",
+    paddingTop: "6px",
+    paddingBottom: "2px",
+    borderTopLeftRadius: "6px",
+    borderTopRightRadius: "6px",
+    borderTop: "1px solid var(--color-border)",
+    borderLeft: "1px solid var(--color-border)",
+    borderRight: "1px solid var(--color-border)",
+  },
+  ".cm-live-code-fence-end": {
+    marginBottom: "6px",
+    paddingTop: "2px",
+    paddingBottom: "6px",
+    borderBottomLeftRadius: "6px",
+    borderBottomRightRadius: "6px",
+    borderBottom: "1px solid var(--color-border)",
+    borderLeft: "1px solid var(--color-border)",
+    borderRight: "1px solid var(--color-border)",
   },
   ".cm-live-code-line": {
-    fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+    fontFamily: "var(--font-mono)",
     fontSize: "12.5px",
-    backgroundColor: "#F4F2EC",
+    lineHeight: "1.65",
+    backgroundColor: "var(--color-surface)",
+    color: "var(--color-foreground)",
+    paddingLeft: "12px !important",
+    paddingRight: "12px !important",
+    borderLeft: "1px solid var(--color-border)",
+    borderRight: "1px solid var(--color-border)",
   },
   ".cm-live-bullet": {
-    color: "#8A8881",
+    color: "var(--color-subtle-foreground)",
     fontWeight: "600",
-    marginRight: "2px",
+    marginRight: "3px",
   },
   ".cm-live-checkbox": {
     cursor: "pointer",
-    accentColor: "#141413",
+    accentColor: "var(--color-primary)",
     verticalAlign: "middle",
-    marginRight: "4px",
+    marginRight: "6px",
   },
   ".cm-live-task-done": {
-    color: "#8A8881",
+    color: "var(--color-subtle-foreground)",
     textDecoration: "line-through",
   },
   ".cm-live-hr": {
     height: "1px",
-    backgroundColor: "#E5E2D9",
-    margin: "12px 0",
+    backgroundColor: "var(--color-border)",
+    margin: "14px 0",
   },
   ".cm-live-math-block": {
-    padding: "8px 4px",
+    padding: "10px 6px",
     overflowX: "auto",
     cursor: "pointer",
     borderRadius: "6px",
+    transition: "background-color 150ms ease",
   },
   ".cm-live-math-block:hover": {
-    backgroundColor: "#FAF9F5",
+    backgroundColor: "var(--color-background)",
   },
   ".cm-live-math-inline": {
     cursor: "pointer",
     padding: "0 2px",
     borderRadius: "3px",
+    transition: "background-color 150ms ease",
   },
   ".cm-live-math-inline:hover": {
-    backgroundColor: "#FBF0DF",
+    backgroundColor: "var(--color-highlight-soft)",
+  },
+  ".cm-live-math-source": {
+    fontFamily: "var(--font-mono)",
+    fontSize: "12.5px",
+    color: "var(--color-muted-foreground)",
+    backgroundColor: "var(--color-background)",
+    paddingLeft: "8px !important",
+    paddingRight: "8px !important",
+  },
+  ".cm-live-math-source-inline": {
+    fontFamily: "var(--font-mono)",
+    fontSize: "0.9em",
+    color: "var(--color-muted-foreground)",
+    backgroundColor: "var(--color-highlight-soft)",
+    borderRadius: "3px",
+    padding: "0 3px",
+  },
+});
+
+const sourceModeTheme = EditorView.theme({
+  "&": {
+    fontSize: "13px",
+    fontFamily: "var(--font-mono)",
+  },
+  ".cm-content": {
+    padding: "16px 20px 48px",
+    lineHeight: "1.75",
+    caretColor: "var(--color-foreground)",
+  },
+  ".cm-activeLine": {
+    backgroundColor: "var(--color-background)",
+  },
+  ".cm-src-heading": {
+    fontWeight: "600",
+    color: "var(--color-foreground)",
+  },
+  ".cm-src-muted": {
+    color: "var(--color-subtle-foreground)",
+  },
+  ".cm-src-quote": {
+    color: "var(--color-muted-foreground)",
+  },
+  ".cm-src-code": {
+    color: "var(--color-muted-foreground)",
   },
 });
 
 export function livePreviewExtension(): Extension {
   return [livePreviewField, livePreviewTheme];
+}
+
+export function sourceModeExtension(): Extension {
+  return [sourceDecorationsField, sourceModeTheme];
 }

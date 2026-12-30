@@ -343,7 +343,7 @@ export function NoteEditorPane({
           doc_id: scopeType === "document" ? docId : undefined,
           project_id: scopeType === "project" ? projectId : undefined,
           title: trimmed,
-          body_md: `# ${trimmed}\n\n`,
+          body_md: "",
         },
       });
       if (error || !data) throw new Error("新建笔记失败");

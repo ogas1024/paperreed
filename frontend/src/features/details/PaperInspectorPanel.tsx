@@ -245,7 +245,7 @@ export function PaperInspectorPanel({
           scope_type: "document",
           doc_id: docId,
           title: "精读笔记",
-          body_md: `# ${docQuery.data?.title ?? "精读笔记"}\n\n`,
+          body_md: "",
         },
       });
       if (error || !data) throw new Error("创建笔记失败");
