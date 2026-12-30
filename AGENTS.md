@@ -21,3 +21,4 @@ Use **PaperReed** for the product and `paperreed` for the Python package, CLI, a
 ## Git & Delivery Workflow
 
 - **Agent-managed Git**: The agent owns local git operations (staging and committing with clear conventional commit messages after passing all quality gates). Never push to remote unless explicitly requested.
+- **Ephemeral UAT Sandbox**: Run `mise run sandbox` (or `./scripts/sandbox.sh`, with `--scenario empty`, `--offline`, `--open`, or `clean`) for zero-side-effect manual testing against live local code and an in-memory tmpfs PostgreSQL container. Whenever you add or modify core domain models, APIs, or workflows, update `backend/src/paperreed/cli/sandbox.py` and keep `backend/tests/acceptance/test_sandbox_seed.py` green so the manual testing fixture never drifts.
