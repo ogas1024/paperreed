@@ -116,7 +116,8 @@ export function LibraryPage() {
   const [searchScope, setSearchScope] = useState<SearchScope>("all");
   const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
   const [statusFilters, setStatusFilters] = useState<ReadStatus[]>([]);
-  const [yearFilters, setYearFilters] = useState<number[]>([]);
+  const [yearFrom, setYearFrom] = useState("");
+  const [yearTo, setYearTo] = useState("");
   const [venueFilters, setVenueFilters] = useState<string[]>([]);
   const [rankFilters, setRankFilters] = useState<string[]>([]);
   const [tagFilters, setTagFilters] = useState<string[]>([]);
@@ -912,12 +913,21 @@ export function LibraryPage() {
 
   const rawDocs = useMemo(() => docsQuery.data ?? [], [docsQuery.data]);
 
-  const availableYears = useMemo(() => {
-    const set = new Set<number>();
+  const yearBounds = useMemo(() => {
+    let min = Infinity;
+    let max = -Infinity;
     for (const d of rawDocs) {
-      if (typeof d.year === "number") set.add(d.year);
+      if (typeof d.year === "number") {
+        if (d.year < min) min = d.year;
+        if (d.year > max) max = d.year;
+      }
     }
-    return Array.from(set).sort((a, b) => b - a);
+    const fallbackMax = new Date().getFullYear();
+    return {
+      min: Number.isFinite(min) ? min : fallbackMax - 5,
+      max: Number.isFinite(max) ? max : fallbackMax,
+      hasYears: Number.isFinite(min) && Number.isFinite(max),
+    };
   }, [rawDocs]);
 
   const availableVenues = useMemo(() => {
@@ -938,12 +948,19 @@ export function LibraryPage() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [rawDocs]);
 
+  const parsedYearFrom = /^\d{4}$/.test(yearFrom.trim()) ? Number(yearFrom.trim()) : null;
+  const parsedYearTo = /^\d{4}$/.test(yearTo.trim()) ? Number(yearTo.trim()) : null;
+  const hasYearFilter = parsedYearFrom !== null || parsedYearTo !== null;
+
   const docs = useMemo(() => {
     const filtered = rawDocs.filter((d) => {
       if (statusFilters.length > 0 && !statusFilters.includes(d.read_status as ReadStatus)) {
         return false;
       }
-      if (yearFilters.length > 0 && (d.year == null || !yearFilters.includes(d.year))) {
+      if (parsedYearFrom !== null && (d.year == null || d.year < parsedYearFrom)) {
+        return false;
+      }
+      if (parsedYearTo !== null && (d.year == null || d.year > parsedYearTo)) {
         return false;
       }
       if (venueFilters.length > 0 && (!d.venue || !venueFilters.includes(d.venue.trim()))) {
@@ -988,7 +1005,8 @@ export function LibraryPage() {
   }, [
     rawDocs,
     statusFilters,
-    yearFilters,
+    parsedYearFrom,
+    parsedYearTo,
     venueFilters,
     rankFilters,
     tagFilters,
@@ -998,7 +1016,7 @@ export function LibraryPage() {
 
   const activeFilterCount =
     statusFilters.length +
-    yearFilters.length +
+    (hasYearFilter ? 1 : 0) +
     venueFilters.length +
     rankFilters.length +
     tagFilters.length +
@@ -1009,7 +1027,8 @@ export function LibraryPage() {
     setSearchInput("");
     setActiveQuery("");
     setStatusFilters([]);
-    setYearFilters([]);
+    setYearFrom("");
+    setYearTo("");
     setVenueFilters([]);
     setRankFilters([]);
     setTagFilters([]);
@@ -1696,34 +1715,75 @@ export function LibraryPage() {
                             </div>
                           </div>
 
-                          {/* 2. Publication Year */}
-                          {availableYears.length > 0 && (
-                            <div className="space-y-1.5">
-                              <span className="text-[11px] font-medium text-subtle-foreground">
-                                发表年份
-                              </span>
-                              <div className="flex flex-wrap gap-1.5">
-                                {availableYears.map((yr) => {
-                                  const active = yearFilters.includes(yr);
+                          {/* 2. Publication Year Range */}
+                          <div className="space-y-1.5">
+                            <span className="text-[11px] font-medium text-subtle-foreground">
+                              发表年份区间
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={4}
+                                value={yearFrom}
+                                onChange={(e) =>
+                                  setYearFrom(e.target.value.replace(/\D/g, "").slice(0, 4))
+                                }
+                                placeholder={String(yearBounds.min)}
+                                aria-label="起始年份"
+                                className="tabular-nums h-7 w-[76px] px-2 text-center text-[12px]"
+                              />
+                              <span className="text-subtle-foreground">–</span>
+                              <Input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={4}
+                                value={yearTo}
+                                onChange={(e) =>
+                                  setYearTo(e.target.value.replace(/\D/g, "").slice(0, 4))
+                                }
+                                placeholder={String(yearBounds.max)}
+                                aria-label="结束年份"
+                                className="tabular-nums h-7 w-[76px] px-2 text-center text-[12px]"
+                              />
+                              <div className="ml-1 flex items-center gap-1">
+                                {(
+                                  [
+                                    { label: "近 1 年", span: 0 },
+                                    { label: "近 3 年", span: 2 },
+                                    { label: "近 5 年", span: 4 },
+                                  ] as const
+                                ).map((preset) => {
+                                  const fromStr = String(yearBounds.max - preset.span);
+                                  const toStr = String(yearBounds.max);
+                                  const active = yearFrom === fromStr && yearTo === toStr;
                                   return (
                                     <button
-                                      key={yr}
+                                      key={preset.label}
                                       type="button"
-                                      onClick={() => setYearFilters((prev) => toggleValue(prev, yr))}
+                                      onClick={() => {
+                                        if (active) {
+                                          setYearFrom("");
+                                          setYearTo("");
+                                        } else {
+                                          setYearFrom(fromStr);
+                                          setYearTo(toStr);
+                                        }
+                                      }}
                                       className={cn(
-                                        "tabular-nums inline-flex h-6 cursor-pointer items-center rounded-md border px-2 text-[12px] transition-colors",
+                                        "inline-flex h-6 cursor-pointer items-center rounded-md border px-2 text-[11px] transition-colors",
                                         active
                                           ? "border-primary bg-primary text-primary-foreground"
                                           : "border-border bg-surface/60 text-muted-foreground hover:border-border-strong hover:text-foreground",
                                       )}
                                     >
-                                      {yr}
+                                      {preset.label}
                                     </button>
                                   );
                                 })}
                               </div>
                             </div>
-                          )}
+                          </div>
 
                           {/* 3. Venue */}
                           {availableVenues.length > 0 && (
@@ -1866,7 +1926,8 @@ export function LibraryPage() {
                                   variant="ghost"
                                   onClick={() => {
                                     setStatusFilters([]);
-                                    setYearFilters([]);
+                                    setYearFrom("");
+                                    setYearTo("");
                                     setVenueFilters([]);
                                     setRankFilters([]);
                                     setTagFilters([]);
@@ -1942,17 +2003,25 @@ export function LibraryPage() {
                           <X className="size-3 opacity-60" strokeWidth={1.75} />
                         </button>
                       ))}
-                      {yearFilters.map((yr) => (
+                      {hasYearFilter && (
                         <button
-                          key={`yr-${yr}`}
                           type="button"
-                          onClick={() => setYearFilters((prev) => prev.filter((x) => x !== yr))}
+                          onClick={() => {
+                            setYearFrom("");
+                            setYearTo("");
+                          }}
                           className="tabular-nums inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-muted px-2 text-foreground transition-colors hover:bg-border"
                         >
-                          {yr}
+                          {parsedYearFrom !== null && parsedYearTo !== null
+                            ? parsedYearFrom === parsedYearTo
+                              ? `${parsedYearFrom} 年`
+                              : `${parsedYearFrom}–${parsedYearTo}`
+                            : parsedYearFrom !== null
+                              ? `${parsedYearFrom} 年起`
+                              : `${parsedYearTo} 年前`}
                           <X className="size-3 opacity-60" strokeWidth={1.75} />
                         </button>
-                      ))}
+                      )}
                       {venueFilters.map((v) => (
                         <button
                           key={`vn-${v}`}
