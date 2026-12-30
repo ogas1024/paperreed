@@ -36,6 +36,69 @@
 
   /* ── 浮层暖色投影（普通平面容器保持零阴影）── */
   --shadow-popover: 0 6px 20px -4px rgb(20 20 19 / 0.1), 0 1px 3px 0 rgb(20 20 19 / 0.06);
+
+  /* ── 克制动效曲线与动画预设 ── */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out-quad: cubic-bezier(0.25, 1, 0.5, 1);
+
+  --animate-fade-in: pr-fade-in 150ms var(--ease-out-quad) both;
+  --animate-popover-in: pr-popover-in 160ms var(--ease-out-expo) both;
+  --animate-slide-in-right: pr-slide-in-right 220ms var(--ease-out-expo) both;
+  --animate-slide-up-in: pr-slide-up-in 180ms var(--ease-out-expo) both;
+  --animate-tab-in: pr-tab-in 160ms var(--ease-out-expo) both;
+}
+
+@keyframes pr-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pr-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pr-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pr-slide-up-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pr-tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 @layer base {
@@ -84,5 +147,16 @@
     background: var(--color-subtle-foreground);
     border: 2px solid transparent;
     background-clip: content-box;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }

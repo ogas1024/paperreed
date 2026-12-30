@@ -74,7 +74,7 @@ export function AppShell({ auth, children }: AppShellProps) {
         <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
           <Link
             to="/library"
-            className="mr-1.5 flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-foreground transition-colors duration-150 hover:bg-muted"
+            className="mr-1.5 flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-foreground transition-[background-color,transform] duration-150 ease-out hover:bg-muted active:scale-[0.98]"
           >
             <span className="font-serif text-[14px] font-semibold tracking-tight">PaperReed</span>
           </Link>
@@ -84,7 +84,7 @@ export function AppShell({ auth, children }: AppShellProps) {
           <Link
             to="/library"
             className={cn(
-              "flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] transition-colors duration-150",
+              "flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] transition-[background-color,color,box-shadow,transform] duration-150 ease-out active:scale-[0.98]",
               location.pathname === "/library"
                 ? "bg-card font-medium text-foreground shadow-[inset_0_0_0_1px_var(--color-border)]"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -101,7 +101,7 @@ export function AppShell({ auth, children }: AppShellProps) {
               <div
                 key={tab.tabId}
                 className={cn(
-                  "group flex h-7 max-w-[210px] shrink-0 items-center rounded-md pr-1 text-[12px] transition-colors duration-150",
+                  "group animate-tab-in flex h-7 max-w-[210px] shrink-0 items-center rounded-md pr-1 text-[12px] transition-[background-color,color,box-shadow] duration-150 ease-out",
                   active
                     ? "bg-card font-medium text-foreground shadow-[inset_0_0_0_1px_var(--color-border)]"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -135,7 +135,7 @@ export function AppShell({ auth, children }: AppShellProps) {
                     }
                   }}
                   className={cn(
-                    "ml-0.5 rounded-sm p-0.5 text-subtle-foreground transition-opacity hover:bg-muted hover:text-foreground",
+                    "ml-0.5 rounded-sm p-0.5 text-subtle-foreground transition-[opacity,background-color,color,transform] duration-150 ease-out hover:bg-muted hover:text-foreground active:scale-90",
                     active ? "opacity-80" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
                   )}
                   aria-label={`关闭 ${tab.title}`}
@@ -165,7 +165,7 @@ export function AppShell({ auth, children }: AppShellProps) {
           <Link
             to="/settings"
             className={cn(
-              "inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium transition-colors duration-150",
+              "inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98]",
               location.pathname === "/settings"
                 ? "bg-muted text-foreground"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -178,7 +178,7 @@ export function AppShell({ auth, children }: AppShellProps) {
             <Link
               to="/admin"
               className={cn(
-                "inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium transition-colors duration-150",
+                "inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98]",
                 location.pathname === "/admin"
                   ? "bg-muted text-foreground"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",

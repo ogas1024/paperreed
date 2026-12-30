@@ -86,7 +86,7 @@ Implemented as Tailwind v4 `@theme` tokens in `frontend/src/shared/styles/theme.
 - **Hide creation forms at rest**: Sidebar sections (Folders, Tags, Projects) must not display permanently open `<input>` forms. Show a subtle `+` trigger on section header hover/focus and expand an inline input on demand.
 - **Reveal row actions on demand**: Paper list rows show title, authors/year, and essential status at rest. Keep secondary row actions (copy citation, archive, delete) muted or revealed on row hover / focus-within / selection.
 - **Quiet status signaling**: In paper lists, omit noisy `ready` parse badges on healthy documents—surface parse status only when `pending`, `running`, `degraded`, or `failed`.
-- **Motion and feedback**: Use `150ms` transitions for hover, active, and panel state changes. Use lightweight skeletons instead of centered loading spinners; keep empty states to one clear sentence and at most one primary action.
+- **Motion and feedback**: Use `150ms` transitions (`ease-out-expo` for panels/popovers, `ease-out-quad` for hover/press) with subtle tactile press (`active:scale-[0.98]`) on buttons and interactive triggers, plus lightweight entrance animations (`animate-popover-in`, `animate-slide-in-right`, `animate-slide-up-in`, `animate-tab-in`) respecting `prefers-reduced-motion`. Use lightweight skeletons instead of centered loading spinners; keep empty states to one clear sentence and at most one primary action.
 
 ## 5. Layout Skeleton and Module Placement
 
