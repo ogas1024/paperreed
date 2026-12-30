@@ -2,11 +2,10 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Eye, EyeOff } from "lucide-react";
 import { useNavigate } from "react-router";
+import { resetAuthBoundary } from "@/app/authBoundary";
 import { apiClient } from "@/shared/api/client";
 import { setCsrfToken } from "@/shared/api/csrf";
-import { destroyAllPdfResources } from "@/shared/pdf/pdfRegistry";
 import { Button, Input } from "@/shared/ui";
-import { useWorkspaceStore } from "@/shared/workspace/store";
 
 function BrandMark() {
   return (
@@ -145,20 +144,8 @@ export function LoginPage() {
         return;
       }
 
-      // Clear tenant-scoped caches and ephemeral workspace resources without
-      // detaching App's live ["setup", "status"] and ["auth", "me"] observers.
       await queryClient.cancelQueries();
-      destroyAllPdfResources();
-      useWorkspaceStore.getState().resetAll();
-      if (typeof window !== "undefined") {
-        window.sessionStorage.clear();
-      }
-      queryClient.removeQueries({
-        predicate: (query) => {
-          const root = query.queryKey[0];
-          return root !== "setup" && root !== "auth";
-        },
-      });
+      resetAuthBoundary(queryClient);
       setCsrfToken(data.csrf_token);
       queryClient.setQueryData(["auth", "me"], data);
       void navigate("/library", { replace: true });

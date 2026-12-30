@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { resetAuthBoundary } from "@/app/authBoundary";
 import { getCsrfToken, setCsrfToken } from "@/shared/api/csrf";
@@ -37,6 +37,36 @@ describe("resetAuthBoundary and workspace store", () => {
     expect(useWorkspaceStore.getState().activeTabId).toBeNull();
     expect(useWorkspaceStore.getState().getReaderUi("reader:doc-1").pendingAnchors).toHaveLength(0);
     expect(useWorkspaceStore.getState().sessionEpoch).toBe(initialEpoch + 1);
+  });
+
+  it("notifies active auth/me observers on logout and subsequent login", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(["setup", "status"], { initialized: true, web_setup_enabled: true });
+    qc.setQueryData(["auth", "me"], { user: { username: "demo" } });
+    qc.setQueryData(["documents"], [{ id: "doc-1" }]);
+
+    const observer = new QueryObserver(qc, {
+      queryKey: ["auth", "me"],
+      queryFn: async () => null,
+    });
+    const seen: unknown[] = [];
+    const unsubscribe = observer.subscribe((res) => {
+      seen.push(res.data);
+    });
+
+    resetAuthBoundary(qc);
+    expect(qc.getQueryData(["documents"])).toBeUndefined();
+    expect(qc.getQueryData(["setup", "status"])).toEqual({
+      initialized: true,
+      web_setup_enabled: true,
+    });
+    expect(observer.getCurrentResult().data).toBeNull();
+
+    qc.setQueryData(["auth", "me"], { user: { username: "next-user" } });
+    expect(observer.getCurrentResult().data).toEqual({ user: { username: "next-user" } });
+    expect(seen).toContain(null);
+
+    unsubscribe();
   });
 
   it("manages per-tab jump stack and temporary anchor drafts independently", () => {
