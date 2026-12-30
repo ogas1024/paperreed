@@ -558,7 +558,12 @@ export function PaperInspectorPanel({
                   />
                 </div>
                 <div className="grid grid-cols-[72px_1fr] items-center gap-2">
-                  <span className="text-[12px] text-subtle-foreground">引用键</span>
+                  <span
+                    className="text-[12px] text-subtle-foreground"
+                    title="用于 BibTeX 与 LaTeX \cite{...} 的唯一引用标识"
+                  >
+                    引用键
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
@@ -567,7 +572,7 @@ export function PaperInspectorPanel({
                       window.setTimeout(() => setCopiedKey(false), 1500);
                     }}
                     className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[12px] text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
-                    title="点击复制引用键"
+                    title="用于 BibTeX / LaTeX 引用，点击复制"
                   >
                     <span>{doc.citation_key}</span>
                     {copiedKey ? (

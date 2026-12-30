@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -10,18 +11,26 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
+  ArrowUpToLine,
   BookOpen,
   Briefcase,
   Check,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Copy,
   FileText,
   Folder,
+  FolderOpen,
+  FolderPlus,
   Inbox,
   LayoutGrid,
   Link2,
   List,
+  Maximize2,
   MessageSquare,
+  PanelRightOpen,
+  Pencil,
   Plus,
   RotateCcw,
   Search,
@@ -44,6 +53,10 @@ import { Badge, Button, Card, Input, Select } from "@/shared/ui";
 type CitationFormat = "bibtex" | "citation_key" | "latex_cite" | "gbt7714" | "ieee";
 type SearchScope = "all" | "metadata" | "fulltext" | "summary" | "notes" | "annotations" | "sessions";
 type CreatingSection = "folder" | "tag" | "project" | null;
+type ContextMenuState =
+  | { kind: "doc"; x: number; y: number; doc: components["schemas"]["DocumentDTO"] }
+  | { kind: "folder"; x: number; y: number; folder: components["schemas"]["FolderDTO"] }
+  | null;
 type NavView =
   | { kind: "all" }
   | { kind: "recent" }
@@ -86,15 +99,26 @@ export function LibraryPage() {
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const [creatingSection, setCreatingSection] = useState<CreatingSection>(null);
+  const [creatingFolderParentId, setCreatingFolderParentId] = useState<string | null>(null);
   const [newFolderName, setNewFolderName] = useState("");
   const [newTagName, setNewTagName] = useState("");
   const [newProjectName, setNewProjectName] = useState("");
+  const [collapsedFolderIds, setCollapsedFolderIds] = useState<Record<string, boolean>>({});
+  const [draggingFolderId, setDraggingFolderId] = useState<string | null>(null);
+  const [dropTargetFolderId, setDropTargetFolderId] = useState<string | "__root__" | null>(null);
+  const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
+  const [renameFolderName, setRenameFolderName] = useState("");
+  const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [agentDrawerOpen, setAgentDrawerOpen] = useState(false);
   const [inspectedDocId, setInspectedDocId] = useState<string | null>(null);
   const [sidebarWidth, setSidebarWidth] = useState(232);
   const [rightPaneWidth, setRightPaneWidth] = useState(460);
   const [resizingEdge, setResizingEdge] = useState<"left" | "right" | null>(null);
+  const leftAsideRef = useRef<HTMLElement | null>(null);
+  const rightAsideRef = useRef<HTMLElement | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
   const [copiedCitation, setCopiedCitation] = useState(false);
   const [citationModal, setCitationModal] = useState<{
@@ -187,35 +211,84 @@ export function LibraryPage() {
   });
 
   const createFolderMutation = useMutation({
-    mutationFn: async (name: string) => {
+    mutationFn: async (vars: { name: string; parentId: string | null }) => {
       const { data, error } = await apiClient.POST("/api/v1/folders", {
         body: {
-          name,
-          parent_id: nav.kind === "folder" ? nav.folderId : null,
+          name: vars.name,
+          parent_id: vars.parentId,
           sort_order: 0,
         },
       });
       if (error || !data) throw new Error("创建文件夹失败");
       return data;
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
+      setActionError(null);
       setNewFolderName("");
       setCreatingSection(null);
+      setCreatingFolderParentId(null);
+      if (created.parent_id) {
+        setCollapsedFolderIds((prev) => ({ ...prev, [created.parent_id!]: false }));
+      }
       void queryClient.invalidateQueries({ queryKey: ["folders"] });
     },
+    onError: (err: Error) => setActionError(err.message),
+  });
+
+  const renameFolderMutation = useMutation({
+    mutationFn: async (vars: { folderId: string; name: string }) => {
+      const { data, error } = await apiClient.PATCH("/api/v1/folders/{folder_id}", {
+        params: { path: { folder_id: vars.folderId } },
+        body: { name: vars.name },
+      });
+      if (error || !data) throw new Error("重命名文件夹失败");
+      return data;
+    },
+    onSuccess: () => {
+      setActionError(null);
+      setRenamingFolderId(null);
+      setRenameFolderName("");
+      void queryClient.invalidateQueries({ queryKey: ["folders"] });
+    },
+    onError: (err: Error) => setActionError(err.message),
+  });
+
+  const moveFolderMutation = useMutation({
+    mutationFn: async (vars: { folderId: string; parentId: string | null }) => {
+      const { data, error } = await apiClient.POST("/api/v1/folders/{folder_id}/move", {
+        params: { path: { folder_id: vars.folderId } },
+        body: { parent_id: vars.parentId },
+      });
+      if (error || !data) throw new Error("移动文件夹失败");
+      return data;
+    },
+    onSuccess: (_data, vars) => {
+      setActionError(null);
+      if (vars.parentId) {
+        setCollapsedFolderIds((prev) => ({ ...prev, [vars.parentId!]: false }));
+      }
+      void queryClient.invalidateQueries({ queryKey: ["folders"] });
+    },
+    onError: (err: Error) => setActionError(err.message),
   });
 
   const deleteFolderMutation = useMutation({
     mutationFn: async (folderId: string) => {
-      await apiClient.DELETE("/api/v1/folders/{folder_id}", {
+      const { error } = await apiClient.DELETE("/api/v1/folders/{folder_id}", {
         params: { path: { folder_id: folderId } },
       });
+      if (error) throw new Error("删除文件夹失败");
+      return folderId;
     },
-    onSuccess: () => {
-      if (nav.kind === "folder") setNav({ kind: "all" });
+    onSuccess: (deletedId) => {
+      setActionError(null);
+      if (nav.kind === "folder" && nav.folderId === deletedId) {
+        setNav({ kind: "all" });
+      }
       void queryClient.invalidateQueries({ queryKey: ["folders"] });
       void queryClient.invalidateQueries({ queryKey: ["documents"] });
     },
+    onError: (err: Error) => setActionError(err.message),
   });
 
   const createTagMutation = useMutation({
@@ -227,10 +300,12 @@ export function LibraryPage() {
       return data;
     },
     onSuccess: () => {
+      setActionError(null);
       setNewTagName("");
       setCreatingSection(null);
       void queryClient.invalidateQueries({ queryKey: ["tags"] });
     },
+    onError: (err: Error) => setActionError(err.message),
   });
 
   const createProjectMutation = useMutation({
@@ -242,11 +317,13 @@ export function LibraryPage() {
       return data;
     },
     onSuccess: (created) => {
+      setActionError(null);
       setNewProjectName("");
       setCreatingSection(null);
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
       void navigate(`/projects/${created.project.id}`);
     },
+    onError: (err: Error) => setActionError(err.message),
   });
 
   const patchDocMutation = useMutation({
@@ -262,8 +339,10 @@ export function LibraryPage() {
       return data;
     },
     onSuccess: () => {
+      setActionError(null);
       void queryClient.invalidateQueries({ queryKey: ["documents"] });
     },
+    onError: (err: Error) => setActionError(err.message),
   });
 
   const lifecycleMutation = useMutation({
@@ -279,9 +358,11 @@ export function LibraryPage() {
       return data;
     },
     onSuccess: () => {
+      setActionError(null);
       void queryClient.invalidateQueries({ queryKey: ["documents"] });
       void queryClient.invalidateQueries({ queryKey: ["folders"] });
     },
+    onError: (err: Error) => setActionError(err.message),
   });
 
   const purgeMutation = useMutation({
@@ -313,10 +394,13 @@ export function LibraryPage() {
     const { data, error } = await apiClient.POST("/api/v1/citations/export", {
       body: { doc_ids: docIds, format },
     });
-    if (!error && data) {
-      setCopiedCitation(false);
-      setCitationModal({ open: true, docIds, format, content: data.content });
+    if (error || !data) {
+      setActionError("导出引用失败，请稍后重试");
+      return;
     }
+    setActionError(null);
+    setCopiedCitation(false);
+    setCitationModal({ open: true, docIds, format, content: data.content });
   }
 
   function handleFiles(fileList: FileList | null) {
@@ -325,6 +409,7 @@ export function LibraryPage() {
   }
 
   function handleDrop(e: DragEvent<HTMLDivElement>) {
+    if (draggingFolderId || !e.dataTransfer.types.includes("Files")) return;
     e.preventDefault();
     setDragging(false);
     handleFiles(e.dataTransfer.files);
@@ -391,45 +476,242 @@ export function LibraryPage() {
     );
   }
 
+  const folderById = useMemo(() => {
+    const map = new Map<string, components["schemas"]["FolderDTO"]>();
+    for (const f of foldersQuery.data ?? []) {
+      map.set(f.id, f);
+    }
+    return map;
+  }, [foldersQuery.data]);
+
+  const isFolderDescendant = useCallback(
+    (candidateId: string, ancestorId: string): boolean => {
+      let cur = folderById.get(candidateId);
+      let guard = 0;
+      while (cur && cur.parent_id && guard < 32) {
+        if (cur.parent_id === ancestorId) return true;
+        cur = folderById.get(cur.parent_id);
+        guard += 1;
+      }
+      return false;
+    },
+    [folderById],
+  );
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (contextMenuRef.current && !contextMenuRef.current.contains(e.target as Node)) {
+        setContextMenu(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setContextMenu(null);
+    };
+    const onClose = () => setContextMenu(null);
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onClose);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onClose);
+    };
+  }, [contextMenu]);
+
+  function openContextMenu(
+    e: ReactMouseEvent,
+    payload:
+      | { kind: "doc"; doc: components["schemas"]["DocumentDTO"] }
+      | { kind: "folder"; folder: components["schemas"]["FolderDTO"] },
+  ) {
+    e.preventDefault();
+    e.stopPropagation();
+    const menuWidth = 200;
+    const menuHeight = payload.kind === "doc" ? 280 : 180;
+    const x = Math.min(e.clientX, window.innerWidth - menuWidth - 8);
+    const y = Math.min(e.clientY, window.innerHeight - menuHeight - 8);
+    if (payload.kind === "doc") {
+      setContextMenu({ kind: "doc", x: Math.max(8, x), y: Math.max(8, y), doc: payload.doc });
+    } else {
+      setContextMenu({ kind: "folder", x: Math.max(8, x), y: Math.max(8, y), folder: payload.folder });
+    }
+  }
+
   function renderFolderTree(parentId: string | null, depth: number) {
     const list = childrenByParent.get(parentId) ?? [];
     return list.map((f) => {
+      const children = childrenByParent.get(f.id) ?? [];
+      const hasChildren = children.length > 0;
+      const isCollapsed = Boolean(collapsedFolderIds[f.id]);
       const active = nav.kind === "folder" && nav.folderId === f.id;
+      const isDragging = draggingFolderId === f.id;
+      const isDropTarget = dropTargetFolderId === f.id;
+      const isRenaming = renamingFolderId === f.id;
+      const isCreatingChild = creatingSection === "folder" && creatingFolderParentId === f.id;
+
       return (
         <div key={f.id}>
-          <div
-            style={{ paddingLeft: `${8 + depth * 14}px` }}
-            className={cn(
-              "group flex h-7 items-center justify-between rounded-md pr-1.5 text-[13px] transition-colors duration-150",
-              active
-                ? "bg-muted font-medium text-foreground"
-                : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
-            )}
-          >
-            <button
-              type="button"
-              onClick={() => setNav({ kind: "folder", folderId: f.id })}
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+          {isRenaming ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (renameFolderName.trim()) {
+                  renameFolderMutation.mutate({ folderId: f.id, name: renameFolderName.trim() });
+                } else {
+                  setRenamingFolderId(null);
+                }
+              }}
+              className="my-0.5 px-1"
             >
-              <Folder className="size-3.5 shrink-0 opacity-75" strokeWidth={1.75} />
-              <span className="truncate">{f.name}</span>
-            </button>
-            <div className="flex shrink-0 items-center gap-1">
-              <span className="tabular-nums text-[11px] text-subtle-foreground group-hover:hidden">
-                {f.document_count}
-              </span>
-              <button
-                type="button"
-                onClick={() => deleteFolderMutation.mutate(f.id)}
-                className="hidden cursor-pointer rounded p-0.5 text-subtle-foreground hover:text-destructive group-hover:inline-flex"
-                title="删除文件夹（仅解除分类，不删文献）"
-                aria-label={`删除文件夹 ${f.name}`}
-              >
-                <Trash2 className="size-3" strokeWidth={1.75} />
-              </button>
+              <Input
+                autoFocus
+                value={renameFolderName}
+                onChange={(e) => setRenameFolderName(e.target.value)}
+                onBlur={() => setRenamingFolderId(null)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setRenamingFolderId(null);
+                    setRenameFolderName("");
+                  }
+                }}
+                className="h-7 text-[12px]"
+              />
+            </form>
+          ) : (
+            <div
+              draggable
+              onDragStart={(e) => {
+                e.stopPropagation();
+                setDraggingFolderId(f.id);
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("application/x-paperreed-folder", f.id);
+              }}
+              onDragEnd={() => {
+                setDraggingFolderId(null);
+                setDropTargetFolderId(null);
+              }}
+              onDragOver={(e) => {
+                if (!draggingFolderId || draggingFolderId === f.id) return;
+                if (isFolderDescendant(f.id, draggingFolderId)) return;
+                e.preventDefault();
+                e.stopPropagation();
+                e.dataTransfer.dropEffect = "move";
+                if (dropTargetFolderId !== f.id) setDropTargetFolderId(f.id);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  setDropTargetFolderId((cur) => (cur === f.id ? null : cur));
+                }
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const sourceId =
+                  draggingFolderId || e.dataTransfer.getData("application/x-paperreed-folder");
+                setDraggingFolderId(null);
+                setDropTargetFolderId(null);
+                if (!sourceId || sourceId === f.id || isFolderDescendant(f.id, sourceId)) return;
+                if (folderById.get(sourceId)?.parent_id === f.id) return;
+                moveFolderMutation.mutate({ folderId: sourceId, parentId: f.id });
+              }}
+              onContextMenu={(e) => openContextMenu(e, { kind: "folder", folder: f })}
+              className={cn(
+                "group flex h-7 items-center justify-between rounded-md px-1.5 text-[13px] transition-colors duration-150",
+                active
+                  ? "bg-muted font-medium text-foreground"
+                  : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                isDragging && "opacity-45",
+                isDropTarget && "bg-highlight-soft/80 text-foreground ring-1 ring-highlight",
+              )}
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-1">
+                {hasChildren ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setCollapsedFolderIds((prev) => ({ ...prev, [f.id]: !prev[f.id] }));
+                    }}
+                    className="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-subtle-foreground hover:bg-muted hover:text-foreground"
+                    aria-label={isCollapsed ? "展开子文件夹" : "折叠子文件夹"}
+                  >
+                    {isCollapsed ? (
+                      <ChevronRight className="size-3" strokeWidth={1.75} />
+                    ) : (
+                      <ChevronDown className="size-3" strokeWidth={1.75} />
+                    )}
+                  </button>
+                ) : (
+                  <span className="size-4 shrink-0" aria-hidden="true" />
+                )}
+                <button
+                  type="button"
+                  onClick={() => setNav({ kind: "folder", folderId: f.id })}
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
+                >
+                  {hasChildren && !isCollapsed ? (
+                    <FolderOpen className="size-3.5 shrink-0 opacity-80" strokeWidth={1.75} />
+                  ) : (
+                    <Folder className="size-3.5 shrink-0 opacity-75" strokeWidth={1.75} />
+                  )}
+                  <span className="truncate">{f.name}</span>
+                </button>
+              </div>
+              <div className="flex shrink-0 items-center gap-1 pl-1">
+                <span className="tabular-nums text-[11px] text-subtle-foreground group-hover:hidden">
+                  {f.document_count}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    deleteFolderMutation.mutate(f.id);
+                  }}
+                  className="hidden cursor-pointer rounded p-0.5 text-subtle-foreground hover:text-destructive group-hover:inline-flex"
+                  title="删除文件夹"
+                  aria-label={`删除文件夹 ${f.name}`}
+                >
+                  <Trash2 className="size-3" strokeWidth={1.75} />
+                </button>
+              </div>
             </div>
-          </div>
-          {renderFolderTree(f.id, depth + 1)}
+          )}
+
+          {(hasChildren && !isCollapsed) || isCreatingChild ? (
+            <div className="mt-0.5 ml-3 space-y-0.5 border-l border-border pl-1.5">
+              {isCreatingChild && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (newFolderName.trim()) {
+                      createFolderMutation.mutate({
+                        name: newFolderName.trim(),
+                        parentId: f.id,
+                      });
+                    }
+                  }}
+                  className="py-0.5 pr-1"
+                >
+                  <Input
+                    autoFocus
+                    value={newFolderName}
+                    onChange={(e) => setNewFolderName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        setCreatingSection(null);
+                        setCreatingFolderParentId(null);
+                        setNewFolderName("");
+                      }
+                    }}
+                    placeholder="子文件夹名称，回车创建"
+                    className="h-7 text-[12px]"
+                  />
+                </form>
+              )}
+              {!isCollapsed && renderFolderTree(f.id, depth + 1)}
+            </div>
+          ) : null}
         </div>
       );
     });
@@ -440,20 +722,40 @@ export function LibraryPage() {
       e.preventDefault();
       const startX = e.clientX;
       const startWidth = edge === "left" ? sidebarWidth : rightPaneWidth;
+      const targetEl = edge === "left" ? leftAsideRef.current : rightAsideRef.current;
+      let latestWidth = startWidth;
+      let rafId: number | null = null;
+
       setResizingEdge(edge);
       document.body.style.cursor = "col-resize";
       document.body.style.userSelect = "none";
 
       const onMove = (ev: MouseEvent) => {
         const delta = ev.clientX - startX;
-        if (edge === "left") {
-          setSidebarWidth(Math.min(340, Math.max(180, startWidth + delta)));
-        } else {
-          setRightPaneWidth(Math.min(820, Math.max(340, startWidth - delta)));
+        latestWidth =
+          edge === "left"
+            ? Math.min(340, Math.max(180, startWidth + delta))
+            : Math.min(820, Math.max(340, startWidth - delta));
+        if (rafId === null) {
+          rafId = window.requestAnimationFrame(() => {
+            rafId = null;
+            if (targetEl) {
+              targetEl.style.width = `${latestWidth}px`;
+            }
+          });
         }
       };
 
       const onUp = () => {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        if (edge === "left") {
+          setSidebarWidth(latestWidth);
+        } else {
+          setRightPaneWidth(latestWidth);
+        }
         setResizingEdge(null);
         document.body.style.cursor = "";
         document.body.style.userSelect = "";
@@ -476,6 +778,7 @@ export function LibraryPage() {
     <div
       className="flex h-[calc(100vh-36px)] flex-1 overflow-hidden bg-background"
       onDragOver={(e) => {
+        if (draggingFolderId || !e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         setDragging(true);
       }}
@@ -484,6 +787,7 @@ export function LibraryPage() {
     >
       {/* Left Navigation Sidebar — Quiet Notion-style Chrome (Resizable) */}
       <aside
+        ref={leftAsideRef}
         style={{ width: `${sidebarWidth}px` }}
         className="flex shrink-0 flex-col justify-between overflow-y-auto bg-surface px-2.5 py-3"
       >
@@ -525,12 +829,15 @@ export function LibraryPage() {
               <span className="text-[11px] font-medium text-subtle-foreground">文件夹</span>
               <button
                 type="button"
-                onClick={() =>
-                  setCreatingSection((cur) => (cur === "folder" ? null : "folder"))
-                }
+                onClick={() => {
+                  const opening = !(creatingSection === "folder" && creatingFolderParentId === null);
+                  setCreatingSection(opening ? "folder" : null);
+                  setCreatingFolderParentId(null);
+                  setNewFolderName("");
+                }}
                 className={cn(
                   "cursor-pointer rounded p-0.5 text-subtle-foreground transition-opacity duration-150 hover:bg-muted hover:text-foreground",
-                  creatingSection === "folder"
+                  creatingSection === "folder" && creatingFolderParentId === null
                     ? "opacity-100"
                     : "opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100",
                 )}
@@ -540,11 +847,16 @@ export function LibraryPage() {
                 <Plus className="size-3.5" strokeWidth={1.75} />
               </button>
             </div>
-            {creatingSection === "folder" && (
+            {creatingSection === "folder" && creatingFolderParentId === null && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (newFolderName.trim()) createFolderMutation.mutate(newFolderName.trim());
+                  if (newFolderName.trim()) {
+                    createFolderMutation.mutate({
+                      name: newFolderName.trim(),
+                      parentId: nav.kind === "folder" ? nav.folderId : null,
+                    });
+                  }
                 }}
                 className="mb-1.5 px-1"
               >
@@ -555,6 +867,7 @@ export function LibraryPage() {
                   onKeyDown={(e) => {
                     if (e.key === "Escape") {
                       setCreatingSection(null);
+                      setCreatingFolderParentId(null);
                       setNewFolderName("");
                     }
                   }}
@@ -568,6 +881,38 @@ export function LibraryPage() {
                 renderFolderTree(null, 0)
               ) : (
                 <p className="px-2 py-1 text-[12px] text-subtle-foreground">暂无文件夹</p>
+              )}
+              {draggingFolderId && folderById.get(draggingFolderId)?.parent_id && (
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.dataTransfer.dropEffect = "move";
+                    if (dropTargetFolderId !== "__root__") setDropTargetFolderId("__root__");
+                  }}
+                  onDragLeave={() =>
+                    setDropTargetFolderId((cur) => (cur === "__root__" ? null : cur))
+                  }
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const sourceId =
+                      draggingFolderId || e.dataTransfer.getData("application/x-paperreed-folder");
+                    setDraggingFolderId(null);
+                    setDropTargetFolderId(null);
+                    if (sourceId) {
+                      moveFolderMutation.mutate({ folderId: sourceId, parentId: null });
+                    }
+                  }}
+                  className={cn(
+                    "mt-1.5 rounded-md border border-dashed px-2 py-1 text-center text-[11px] transition-colors",
+                    dropTargetFolderId === "__root__"
+                      ? "border-highlight bg-highlight-soft/70 text-foreground"
+                      : "border-border-strong text-subtle-foreground",
+                  )}
+                >
+                  拖到此处移至顶层
+                </div>
               )}
             </div>
           </section>
@@ -912,9 +1257,20 @@ export function LibraryPage() {
               松开鼠标即可批量上传 PDF
             </div>
           )}
-          {uploadError && (
-            <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">
-              {uploadError}
+          {(uploadError || actionError) && (
+            <div className="flex items-center justify-between rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">
+              <span>{uploadError ?? actionError}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setUploadError(null);
+                  setActionError(null);
+                }}
+                className="cursor-pointer rounded p-0.5 hover:bg-destructive/10"
+                aria-label="关闭错误提示"
+              >
+                <X className="size-3.5" strokeWidth={1.75} />
+              </button>
             </div>
           )}
           {lastBatch && <ImportFeedbackCard batch={lastBatch} onDismiss={() => setLastBatch(null)} />}
@@ -970,6 +1326,7 @@ export function LibraryPage() {
                           setAgentDrawerOpen(false);
                           setInspectedDocId(doc.id);
                         }}
+                        onContextMenu={(e) => openContextMenu(e, { kind: "doc", doc })}
                         className={cn(
                           "group cursor-pointer transition-colors duration-150 hover:bg-background",
                           inspected && "bg-surface/80",
@@ -1040,6 +1397,7 @@ export function LibraryPage() {
                       setAgentDrawerOpen(false);
                       setInspectedDocId(doc.id);
                     }}
+                    onContextMenu={(e) => openContextMenu(e, { kind: "doc", doc })}
                     className={cn(
                       "group -mx-3 flex cursor-pointer items-start justify-between gap-4 rounded-md px-3 py-3.5 transition-colors duration-150 hover:bg-surface/65",
                       (checked || inspected) && "bg-surface/85",
@@ -1235,6 +1593,7 @@ export function LibraryPage() {
             )}
           />
           <aside
+            ref={rightAsideRef}
             style={{ width: `${rightPaneWidth}px` }}
             className="flex shrink-0 flex-col bg-card"
           >
@@ -1262,6 +1621,7 @@ export function LibraryPage() {
             )}
           />
           <aside
+            ref={rightAsideRef}
             style={{ width: `${rightPaneWidth}px` }}
             className="flex shrink-0 flex-col bg-card"
           >
@@ -1380,6 +1740,232 @@ export function LibraryPage() {
               </Button>
             </div>
           </Card>
+        </div>
+      )}
+
+      {/* Custom Right-Click Context Menu */}
+      {contextMenu && (
+        <div
+          ref={contextMenuRef}
+          role="menu"
+          style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
+          className="animate-popover-in fixed z-50 w-48 rounded-lg border border-border bg-card p-1 text-[12px] text-foreground shadow-popover"
+        >
+          {contextMenu.kind === "doc" ? (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const id = contextMenu.doc.id;
+                  setContextMenu(null);
+                  void navigate(`/reader/${id}`);
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted"
+              >
+                <FileText className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+                阅读原文
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setAgentDrawerOpen(false);
+                  setInspectedDocId(contextMenu.doc.id);
+                  setContextMenu(null);
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted"
+              >
+                <PanelRightOpen className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+                右侧查看详情
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const id = contextMenu.doc.id;
+                  setContextMenu(null);
+                  void navigate(`/papers/${id}`);
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted"
+              >
+                <Maximize2 className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+                全页打开详情
+              </button>
+              <div className="my-1 h-px bg-border" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  patchDocMutation.mutate({
+                    docId: contextMenu.doc.id,
+                    patch: { is_starred: !contextMenu.doc.is_starred },
+                  });
+                  setContextMenu(null);
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted"
+              >
+                <Star
+                  className={cn(
+                    "size-3.5",
+                    contextMenu.doc.is_starred ? "text-highlight" : "text-muted-foreground",
+                  )}
+                  strokeWidth={1.75}
+                  fill={contextMenu.doc.is_starred ? "currentColor" : "none"}
+                />
+                {contextMenu.doc.is_starred ? "取消星标" : "星标收藏"}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const nextStatus = contextMenu.doc.read_status === "read" ? "reading" : "read";
+                  patchDocMutation.mutate({
+                    docId: contextMenu.doc.id,
+                    patch: { read_status: nextStatus },
+                  });
+                  setContextMenu(null);
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted"
+              >
+                <Check className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+                {contextMenu.doc.read_status === "read" ? "标记为阅读中" : "标记为已读"}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const id = contextMenu.doc.id;
+                  setContextMenu(null);
+                  void handleExportCitations([id], "bibtex");
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted"
+              >
+                <Copy className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+                导出引用
+              </button>
+              <div className="my-1 h-px bg-border" />
+              {nav.kind === "trash" ? (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      lifecycleMutation.mutate({ docId: contextMenu.doc.id, op: "restore" });
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted"
+                  >
+                    <RotateCcw className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+                    恢复文献
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      const id = contextMenu.doc.id;
+                      setContextMenu(null);
+                      void openDeleteImpact(id);
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-destructive transition-colors hover:bg-destructive/10"
+                  >
+                    <Trash2 className="size-3.5" strokeWidth={1.75} />
+                    彻底删除
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      lifecycleMutation.mutate({
+                        docId: contextMenu.doc.id,
+                        op: contextMenu.doc.is_archived ? "unarchive" : "archive",
+                      });
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted"
+                  >
+                    <Archive className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+                    {contextMenu.doc.is_archived ? "取消归档" : "归档"}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      lifecycleMutation.mutate({ docId: contextMenu.doc.id, op: "trash" });
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-destructive transition-colors hover:bg-destructive/10"
+                  >
+                    <Trash2 className="size-3.5" strokeWidth={1.75} />
+                    移入回收站
+                  </button>
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const id = contextMenu.folder.id;
+                  setContextMenu(null);
+                  setCollapsedFolderIds((prev) => ({ ...prev, [id]: false }));
+                  setCreatingSection("folder");
+                  setCreatingFolderParentId(id);
+                  setNewFolderName("");
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted"
+              >
+                <FolderPlus className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+                新建子文件夹
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const folder = contextMenu.folder;
+                  setContextMenu(null);
+                  setRenamingFolderId(folder.id);
+                  setRenameFolderName(folder.name);
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted"
+              >
+                <Pencil className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+                重命名
+              </button>
+              {contextMenu.folder.parent_id && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    moveFolderMutation.mutate({ folderId: contextMenu.folder.id, parentId: null });
+                    setContextMenu(null);
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted"
+                >
+                  <ArrowUpToLine className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+                  移至顶层
+                </button>
+              )}
+              <div className="my-1 h-px bg-border" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  deleteFolderMutation.mutate(contextMenu.folder.id);
+                  setContextMenu(null);
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-destructive transition-colors hover:bg-destructive/10"
+              >
+                <Trash2 className="size-3.5" strokeWidth={1.75} />
+                删除文件夹
+              </button>
+            </>
+          )}
         </div>
       )}
 
