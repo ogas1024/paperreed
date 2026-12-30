@@ -618,7 +618,7 @@ export function NoteEditorPane({
                 重命名
               </button>
               <a
-                href={`/api/v1/notes/${activeNoteId}/export`}
+                href={`/api/v1/notes/${encodeURIComponent(activeNoteId)}/export`}
                 className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground active:scale-[0.98]"
               >
                 <Download className="size-3.5" strokeWidth={1.75} />
@@ -687,7 +687,7 @@ export function NoteEditorPane({
                     重命名
                   </button>
                   <a
-                    href={`/api/v1/notes/${activeNoteId}/export`}
+                    href={`/api/v1/notes/${encodeURIComponent(activeNoteId)}/export`}
                     onClick={() => setMenuOpen(false)}
                     className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] text-foreground transition-colors hover:bg-muted"
                   >
