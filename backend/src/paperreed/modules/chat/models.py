@@ -4,7 +4,19 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Integer, LargeBinary, SmallInteger, Text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    LargeBinary,
+    SmallInteger,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -14,6 +26,23 @@ from paperreed.core.db import Base
 
 class ChatSessionModel(Base):
     __tablename__ = "chat_sessions"
+    __table_args__ = (
+        UniqueConstraint("user_id", "id"),
+        ForeignKeyConstraint(
+            ["user_id", "doc_id"],
+            ["documents.user_id", "documents.id"],
+            ondelete="SET NULL (doc_id)",
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "project_id"], ["projects.user_id", "projects.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "origin_anchor_id"],
+            ["anchors.user_id", "anchors.id"],
+            ondelete="SET NULL (origin_anchor_id)",
+        ),
+        Index("idx_sessions_list", "user_id", "is_ephemeral", text("updated_at DESC")),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
@@ -36,6 +65,15 @@ class ChatSessionModel(Base):
 
 class ChatTurnModel(Base):
     __tablename__ = "chat_turns"
+    __table_args__ = (
+        UniqueConstraint("user_id", "id"),
+        UniqueConstraint("session_id", "seq"),
+        ForeignKeyConstraint(
+            ["user_id", "session_id"],
+            ["chat_sessions.user_id", "chat_sessions.id"],
+            ondelete="CASCADE",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
@@ -61,6 +99,14 @@ class ChatTurnModel(Base):
 
 class TurnDocumentModel(Base):
     __tablename__ = "turn_documents"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "turn_id"], ["chat_turns.user_id", "chat_turns.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "doc_id"], ["documents.user_id", "documents.id"], ondelete="CASCADE"
+        ),
+    )
 
     user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     turn_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
@@ -72,6 +118,24 @@ class TurnDocumentModel(Base):
 
 class ChatMessageModel(Base):
     __tablename__ = "chat_messages"
+    __table_args__ = (
+        UniqueConstraint("user_id", "id"),
+        UniqueConstraint("session_id", "seq"),
+        ForeignKeyConstraint(
+            ["user_id", "session_id"],
+            ["chat_sessions.user_id", "chat_sessions.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "turn_id"], ["chat_turns.user_id", "chat_turns.id"], ondelete="CASCADE"
+        ),
+        Index(
+            "idx_messages_content_trgm",
+            "content_md",
+            postgresql_using="gin",
+            postgresql_ops={"content_md": "gin_trgm_ops"},
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
@@ -85,6 +149,14 @@ class ChatMessageModel(Base):
 
 class MessageAnchorModel(Base):
     __tablename__ = "message_anchors"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "message_id"],
+            ["chat_messages.user_id", "chat_messages.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(["user_id", "anchor_id"], ["anchors.user_id", "anchors.id"]),
+    )
 
     user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     message_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
@@ -94,6 +166,11 @@ class MessageAnchorModel(Base):
 
 class ToolEventModel(Base):
     __tablename__ = "tool_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "turn_id"], ["chat_turns.user_id", "chat_turns.id"], ondelete="CASCADE"
+        ),
+    )
 
     user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     turn_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
@@ -110,6 +187,29 @@ class ToolEventModel(Base):
 
 class TurnEvidenceModel(Base):
     __tablename__ = "turn_evidence"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "turn_id"], ["chat_turns.user_id", "chat_turns.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "turn_id", "doc_id"],
+            ["turn_documents.user_id", "turn_documents.turn_id", "turn_documents.doc_id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "block_id"],
+            ["document_blocks.user_id", "document_blocks.id"],
+            ondelete="CASCADE",
+        ),
+        Index(
+            "uq_turn_evidence_block",
+            "user_id",
+            "turn_id",
+            "block_id",
+            unique=True,
+            postgresql_where=text("block_id IS NOT NULL"),
+        ),
+    )
 
     user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     turn_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
@@ -130,6 +230,15 @@ class TurnEvidenceModel(Base):
 
 class CitationModel(Base):
     __tablename__ = "citations"
+    __table_args__ = (
+        UniqueConstraint("user_id", "message_id", "ref_number"),
+        ForeignKeyConstraint(
+            ["user_id", "message_id"],
+            ["chat_messages.user_id", "chat_messages.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(["user_id", "anchor_id"], ["anchors.user_id", "anchors.id"]),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)

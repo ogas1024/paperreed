@@ -4,7 +4,19 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, LargeBinary, Text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    LargeBinary,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -14,6 +26,7 @@ from paperreed.core.db import Base
 
 class UserModel(Base):
     __tablename__ = "users"
+    __table_args__ = (Index("uq_users_username", text("lower(username)"), unique=True),)
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     username: Mapped[str] = mapped_column(Text, nullable=False)
@@ -29,6 +42,7 @@ class UserModel(Base):
 
 class AuthSessionModel(Base):
     __tablename__ = "auth_sessions"
+    __table_args__ = (Index("idx_auth_sessions_user", "user_id"),)
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(
@@ -45,6 +59,10 @@ class AuthSessionModel(Base):
 
 class EmbeddingSpaceModel(Base):
     __tablename__ = "embedding_spaces"
+    __table_args__ = (
+        UniqueConstraint("user_id", "id"),
+        UniqueConstraint("user_id", "provider_fingerprint", "dim"),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(
@@ -60,6 +78,12 @@ class EmbeddingSpaceModel(Base):
 
 class ModelConfigModel(Base):
     __tablename__ = "model_configs"
+    __table_args__ = (
+        UniqueConstraint("user_id", "slot"),
+        ForeignKeyConstraint(
+            ["user_id", "embedding_space_id"], ["embedding_spaces.user_id", "embedding_spaces.id"]
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(
@@ -77,4 +101,12 @@ class ModelConfigModel(Base):
     last_test_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_test_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     revision: Mapped[int] = mapped_column(BigInteger, nullable=False, default=1)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class InstanceStateModel(Base):
+    __tablename__ = "instance_state"
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    value_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

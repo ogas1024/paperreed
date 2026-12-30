@@ -4,7 +4,17 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Integer, LargeBinary, Text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    LargeBinary,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -14,6 +24,16 @@ from paperreed.core.db import Base
 
 class AiSummaryModel(Base):
     __tablename__ = "ai_summaries"
+    __table_args__ = (
+        UniqueConstraint("user_id", "doc_id"),
+        ForeignKeyConstraint(
+            ["user_id", "doc_id"], ["documents.user_id", "documents.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "doc_id", "source_revision_id"],
+            ["parse_revisions.user_id", "parse_revisions.doc_id", "parse_revisions.id"],
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
@@ -38,6 +58,22 @@ class AiSummaryModel(Base):
 
 class MarkdownNoteModel(Base):
     __tablename__ = "markdown_notes"
+    __table_args__ = (
+        UniqueConstraint("user_id", "id"),
+        UniqueConstraint("user_id", "file_rel_path"),
+        ForeignKeyConstraint(
+            ["user_id", "doc_id"], ["documents.user_id", "documents.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "project_id"], ["projects.user_id", "projects.id"], ondelete="CASCADE"
+        ),
+        Index(
+            "idx_notes_search_trgm",
+            "search_text",
+            postgresql_using="gin",
+            postgresql_ops={"search_text": "gin_trgm_ops"},
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
@@ -55,6 +91,17 @@ class MarkdownNoteModel(Base):
 
 class NoteProposalModel(Base):
     __tablename__ = "note_proposals"
+    __table_args__ = (
+        UniqueConstraint("user_id", "id"),
+        ForeignKeyConstraint(
+            ["user_id", "turn_id"], ["chat_turns.user_id", "chat_turns.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "target_note_id"],
+            ["markdown_notes.user_id", "markdown_notes.id"],
+            ondelete="CASCADE",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)

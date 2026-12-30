@@ -4,7 +4,19 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, LargeBinary, Text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    LargeBinary,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -14,6 +26,42 @@ from paperreed.core.db import Base
 
 class DocumentModel(Base):
     __tablename__ = "documents"
+    __table_args__ = (
+        UniqueConstraint("user_id", "id"),
+        UniqueConstraint("user_id", "citation_key"),
+        UniqueConstraint("user_id", "storage_slug"),
+        ForeignKeyConstraint(
+            ["user_id", "id", "active_revision_id"],
+            ["parse_revisions.user_id", "parse_revisions.doc_id", "parse_revisions.id"],
+            name="fk_documents_active_revision",
+            use_alter=True,
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        Index(
+            "uq_documents_user_sha",
+            "user_id",
+            "file_sha256",
+            unique=True,
+            postgresql_where=text("file_sha256 IS NOT NULL"),
+        ),
+        Index(
+            "uq_documents_user_arxiv",
+            "user_id",
+            "arxiv_id",
+            unique=True,
+            postgresql_where=text("arxiv_id IS NOT NULL"),
+        ),
+        Index(
+            "idx_documents_list", "user_id", "trashed_at", "is_archived", text("updated_at DESC")
+        ),
+        Index(
+            "idx_documents_title_trgm",
+            "title",
+            postgresql_using="gin",
+            postgresql_ops={"title": "gin_trgm_ops"},
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(
@@ -68,6 +116,14 @@ class DocumentModel(Base):
 
 class ImportItemModel(Base):
     __tablename__ = "import_items"
+    __table_args__ = (
+        UniqueConstraint("user_id", "request_key"),
+        ForeignKeyConstraint(
+            ["user_id", "doc_id"],
+            ["documents.user_id", "documents.id"],
+            ondelete="SET NULL (doc_id)",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(
@@ -85,6 +141,13 @@ class ImportItemModel(Base):
 
 class FolderModel(Base):
     __tablename__ = "folders"
+    __table_args__ = (
+        UniqueConstraint("user_id", "id"),
+        UniqueConstraint("user_id", "parent_id", "name", postgresql_nulls_not_distinct=True),
+        ForeignKeyConstraint(
+            ["user_id", "parent_id"], ["folders.user_id", "folders.id"], ondelete="RESTRICT"
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(
@@ -98,6 +161,15 @@ class FolderModel(Base):
 
 class DocumentFolderModel(Base):
     __tablename__ = "document_folders"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "doc_id"], ["documents.user_id", "documents.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "folder_id"], ["folders.user_id", "folders.id"], ondelete="CASCADE"
+        ),
+        Index("idx_document_folders_doc", "user_id", "doc_id"),
+    )
 
     user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     folder_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
@@ -107,6 +179,10 @@ class DocumentFolderModel(Base):
 
 class TagModel(Base):
     __tablename__ = "tags"
+    __table_args__ = (
+        UniqueConstraint("user_id", "id"),
+        Index("uq_tags_name", "user_id", text("lower(name)"), unique=True),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(
@@ -119,6 +195,15 @@ class TagModel(Base):
 
 class DocumentTagModel(Base):
     __tablename__ = "document_tags"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "doc_id"], ["documents.user_id", "documents.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "tag_id"], ["tags.user_id", "tags.id"], ondelete="CASCADE"
+        ),
+        Index("idx_document_tags_doc", "user_id", "doc_id"),
+    )
 
     user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     tag_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)

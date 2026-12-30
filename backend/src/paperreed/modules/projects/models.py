@@ -3,7 +3,16 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -12,6 +21,10 @@ from paperreed.core.db import Base
 
 class ProjectModel(Base):
     __tablename__ = "projects"
+    __table_args__ = (
+        UniqueConstraint("user_id", "id"),
+        UniqueConstraint("user_id", "storage_slug"),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(
@@ -28,6 +41,15 @@ class ProjectModel(Base):
 
 class ProjectDocumentModel(Base):
     __tablename__ = "project_documents"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "project_id"], ["projects.user_id", "projects.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "doc_id"], ["documents.user_id", "documents.id"], ondelete="CASCADE"
+        ),
+        Index("idx_project_documents_doc", "user_id", "doc_id"),
+    )
 
     user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     project_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)

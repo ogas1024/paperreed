@@ -1,10 +1,16 @@
 from __future__ import annotations
 
 import os
+from importlib import import_module
+from importlib.util import find_spec
 from logging.config import fileConfig
+from pkgutil import iter_modules
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
+
+from paperreed import modules
+from paperreed.core.db import Base
 
 config = context.config
 
@@ -22,7 +28,12 @@ def get_database_url() -> str:
     return "postgresql+psycopg://paperreed_owner:paperreed_owner@localhost:5432/paperreed"
 
 
-target_metadata = None
+# Register every module's declarative tables without importing the API or worker.
+for module in iter_modules(modules.__path__, prefix=f"{modules.__name__}."):
+    if module.ispkg and find_spec(f"{module.name}.models") is not None:
+        import_module(f"{module.name}.models")
+
+target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:

@@ -4,7 +4,17 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, SmallInteger, Text
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    SmallInteger,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -14,6 +24,21 @@ from paperreed.core.db import Base
 
 class BackgroundTaskModel(Base):
     __tablename__ = "background_tasks"
+    __table_args__ = (
+        UniqueConstraint("user_id", "dedupe_key"),
+        ForeignKeyConstraint(
+            ["user_id", "doc_id"], ["documents.user_id", "documents.id"], ondelete="CASCADE"
+        ),
+        Index(
+            "idx_tasks_claim",
+            "status",
+            "priority",
+            "run_after",
+            postgresql_where=text("status IN ('queued','retry_wait')"),
+        ),
+        Index("idx_tasks_lease", "lease_until", postgresql_where=text("status = 'running'")),
+        Index("idx_tasks_user_doc", "user_id", "doc_id", text("created_at DESC")),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(

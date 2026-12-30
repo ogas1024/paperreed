@@ -45,15 +45,16 @@ def test_alembic_initial_migration_and_rls_isolation() -> None:
 
     env = os.environ.copy()
     env["DATABASE_MIGRATION_URL"] = super_uri
-    res = subprocess.run(
-        ["alembic", "-c", str(BACKEND_DIR / "alembic.ini"), "upgrade", "head"],
-        cwd=str(BACKEND_DIR),
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert res.returncode == 0, f"alembic failed:\n{res.stdout}\n{res.stderr}"
+    for args in (["upgrade", "head"], ["check"]):
+        res = subprocess.run(
+            ["alembic", "-c", str(BACKEND_DIR / "alembic.ini"), *args],
+            cwd=str(BACKEND_DIR),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res.returncode == 0, f"alembic {args} failed:\n{res.stdout}\n{res.stderr}"
 
     user_a = UUID("00000000-0000-0000-0000-00000000000a")
     user_b = UUID("00000000-0000-0000-0000-00000000000b")
