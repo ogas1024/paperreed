@@ -923,9 +923,11 @@ export function LibraryPage() {
       }
     }
     const fallbackMax = new Date().getFullYear();
+    const resolvedMax = Number.isFinite(max) ? max : fallbackMax;
+    const resolvedMin = Number.isFinite(min) ? Math.min(min, resolvedMax - 5) : resolvedMax - 5;
     return {
-      min: Number.isFinite(min) ? min : fallbackMax - 5,
-      max: Number.isFinite(max) ? max : fallbackMax,
+      min: resolvedMin,
+      max: resolvedMax,
       hasYears: Number.isFinite(min) && Number.isFinite(max),
     };
   }, [rawDocs]);
@@ -1715,38 +1717,13 @@ export function LibraryPage() {
                             </div>
                           </div>
 
-                          {/* 2. Publication Year Range */}
-                          <div className="space-y-1.5">
-                            <span className="text-[11px] font-medium text-subtle-foreground">
-                              发表年份区间
-                            </span>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <Input
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={4}
-                                value={yearFrom}
-                                onChange={(e) =>
-                                  setYearFrom(e.target.value.replace(/\D/g, "").slice(0, 4))
-                                }
-                                placeholder={String(yearBounds.min)}
-                                aria-label="起始年份"
-                                className="tabular-nums h-7 w-[76px] px-2 text-center text-[12px]"
-                              />
-                              <span className="text-subtle-foreground">–</span>
-                              <Input
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={4}
-                                value={yearTo}
-                                onChange={(e) =>
-                                  setYearTo(e.target.value.replace(/\D/g, "").slice(0, 4))
-                                }
-                                placeholder={String(yearBounds.max)}
-                                aria-label="结束年份"
-                                className="tabular-nums h-7 w-[76px] px-2 text-center text-[12px]"
-                              />
-                              <div className="ml-1 flex items-center gap-1">
+                          {/* 2. Publication Year Range — Dual-Thumb Slider + Unified Capsule + Presets */}
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-medium text-subtle-foreground">
+                                发表年份
+                              </span>
+                              <div className="flex items-center gap-1">
                                 {(
                                   [
                                     { label: "近 1 年", span: 0 },
@@ -1771,10 +1748,10 @@ export function LibraryPage() {
                                         }
                                       }}
                                       className={cn(
-                                        "inline-flex h-6 cursor-pointer items-center rounded-md border px-2 text-[11px] transition-colors",
+                                        "inline-flex h-5 cursor-pointer items-center rounded px-1.5 text-[11px] transition-colors",
                                         active
-                                          ? "border-primary bg-primary text-primary-foreground"
-                                          : "border-border bg-surface/60 text-muted-foreground hover:border-border-strong hover:text-foreground",
+                                          ? "bg-primary font-medium text-primary-foreground"
+                                          : "text-subtle-foreground hover:bg-surface hover:text-foreground",
                                       )}
                                     >
                                       {preset.label}
@@ -1783,6 +1760,136 @@ export function LibraryPage() {
                                 })}
                               </div>
                             </div>
+
+                            {(() => {
+                              const span = Math.max(1, yearBounds.max - yearBounds.min);
+                              const curFrom = Math.min(
+                                yearBounds.max,
+                                Math.max(yearBounds.min, parsedYearFrom ?? yearBounds.min),
+                              );
+                              const curTo = Math.max(
+                                curFrom,
+                                Math.min(yearBounds.max, parsedYearTo ?? yearBounds.max),
+                              );
+                              const leftPct = ((curFrom - yearBounds.min) / span) * 100;
+                              const rightPct = ((curTo - yearBounds.min) / span) * 100;
+                              const midYear = Math.round((yearBounds.min + yearBounds.max) / 2);
+                              const thumbClasses =
+                                "pointer-events-none absolute inset-0 h-full w-full appearance-none bg-transparent " +
+                                "[&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:cursor-grab " +
+                                "[&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[1.5px] " +
+                                "[&::-webkit-slider-thumb]:border-primary [&::-webkit-slider-thumb]:bg-card [&::-webkit-slider-thumb]:shadow-xs " +
+                                "[&::-webkit-slider-thumb]:transition-transform [&::-webkit-slider-thumb]:hover:scale-115 [&::-webkit-slider-thumb]:active:cursor-grabbing " +
+                                "[&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:cursor-grab " +
+                                "[&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[1.5px] [&::-moz-range-thumb]:border-primary [&::-moz-range-thumb]:bg-card";
+
+                              return (
+                                <div className="space-y-2 rounded-md bg-surface/55 px-3 py-2.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="inline-flex items-center rounded-md border border-border bg-card px-1.5 py-0.5 transition-colors focus-within:border-border-strong">
+                                      <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        maxLength={4}
+                                        value={yearFrom}
+                                        onChange={(e) =>
+                                          setYearFrom(e.target.value.replace(/\D/g, "").slice(0, 4))
+                                        }
+                                        placeholder={String(yearBounds.min)}
+                                        aria-label="起始年份"
+                                        className="tabular-nums w-11 bg-transparent text-center text-[12px] font-medium text-foreground placeholder:font-normal placeholder:text-subtle-foreground focus:outline-none"
+                                      />
+                                      <span className="px-1 text-[11px] text-subtle-foreground">–</span>
+                                      <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        maxLength={4}
+                                        value={yearTo}
+                                        onChange={(e) =>
+                                          setYearTo(e.target.value.replace(/\D/g, "").slice(0, 4))
+                                        }
+                                        placeholder={String(yearBounds.max)}
+                                        aria-label="结束年份"
+                                        className="tabular-nums w-11 bg-transparent text-center text-[12px] font-medium text-foreground placeholder:font-normal placeholder:text-subtle-foreground focus:outline-none"
+                                      />
+                                    </div>
+                                    <span className="tabular-nums text-[11px] text-subtle-foreground">
+                                      {hasYearFilter
+                                        ? parsedYearFrom !== null && parsedYearTo !== null
+                                          ? parsedYearFrom === parsedYearTo
+                                            ? `仅 ${parsedYearFrom} 年`
+                                            : `${parsedYearFrom} 至 ${parsedYearTo} 年`
+                                          : parsedYearFrom !== null
+                                            ? `${parsedYearFrom} 年起`
+                                            : `至 ${parsedYearTo} 年`
+                                        : "全部年份"}
+                                    </span>
+                                  </div>
+
+                                  {/* Dual-Thumb Range Track */}
+                                  <div className="pt-1">
+                                    <div className="relative flex h-4 items-center">
+                                      <div className="h-[3px] w-full rounded-full bg-border" />
+                                      <div
+                                        style={{
+                                          left: `${leftPct}%`,
+                                          width: `${Math.max(0, rightPct - leftPct)}%`,
+                                        }}
+                                        className="pointer-events-none absolute h-[3px] rounded-full bg-primary transition-[left,width] duration-75"
+                                      />
+                                      <input
+                                        type="range"
+                                        min={yearBounds.min}
+                                        max={yearBounds.max}
+                                        step={1}
+                                        value={curFrom}
+                                        aria-label="起始年份滑块"
+                                        onChange={(e) => {
+                                          const next = Math.min(Number(e.target.value), curTo);
+                                          setYearFrom(
+                                            next <= yearBounds.min && curTo >= yearBounds.max
+                                              ? ""
+                                              : String(next),
+                                          );
+                                          if (curTo < yearBounds.max && !yearTo) {
+                                            setYearTo(String(curTo));
+                                          }
+                                        }}
+                                        className={cn(
+                                          thumbClasses,
+                                          curFrom === yearBounds.max ? "z-30" : "z-20",
+                                        )}
+                                      />
+                                      <input
+                                        type="range"
+                                        min={yearBounds.min}
+                                        max={yearBounds.max}
+                                        step={1}
+                                        value={curTo}
+                                        aria-label="结束年份滑块"
+                                        onChange={(e) => {
+                                          const next = Math.max(Number(e.target.value), curFrom);
+                                          setYearTo(
+                                            next >= yearBounds.max && curFrom <= yearBounds.min
+                                              ? ""
+                                              : String(next),
+                                          );
+                                          if (curFrom > yearBounds.min && !yearFrom) {
+                                            setYearFrom(String(curFrom));
+                                          }
+                                        }}
+                                        className={cn(thumbClasses, "z-20")}
+                                      />
+                                    </div>
+                                    <div className="tabular-nums mt-0.5 flex items-center justify-between text-[10px] text-subtle-foreground">
+                                      <span>{yearBounds.min}</span>
+                                      <span>{midYear}</span>
+                                      <span>{yearBounds.max}</span>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })()}
                           </div>
 
                           {/* 3. Venue */}
