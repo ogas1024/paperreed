@@ -8,4 +8,5 @@ export {
   CardTitle,
 } from "./card";
 export { Input } from "./input";
+export { Select, type SelectProps } from "./select";
 export { Separator } from "./separator";

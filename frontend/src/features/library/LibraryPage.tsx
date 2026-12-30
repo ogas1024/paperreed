@@ -1,14 +1,22 @@
-import { useMemo, useRef, useState, type DragEvent, type FormEvent } from "react";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type FormEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   BookOpen,
   Briefcase,
+  Check,
   Clock,
   Copy,
   FileText,
   Folder,
-  FolderPlus,
   Inbox,
   LayoutGrid,
   Link2,
@@ -26,14 +34,16 @@ import {
 import { Link, useNavigate } from "react-router";
 import { useAuthMe } from "@/features/auth/useAuth";
 import { ChatWorkspace } from "@/features/chat/ChatWorkspace";
+import { PaperInspectorPanel } from "@/features/details/PaperInspectorPanel";
 import { ImportFeedbackCard } from "@/features/library/ImportFeedbackCard";
 import { apiClient, uploadPdfBatch, type ImportBatchResponse } from "@/shared/api/client";
 import type { components } from "@/shared/api/generated/schema";
-import { Badge, Button, Card, CardContent, Input } from "@/shared/ui";
-import { useWorkspaceStore } from "@/shared/workspace/store";
+import { cn } from "@/shared/lib/utils";
+import { Badge, Button, Card, Input, Select } from "@/shared/ui";
 
 type CitationFormat = "bibtex" | "citation_key" | "latex_cite" | "gbt7714" | "ieee";
 type SearchScope = "all" | "metadata" | "fulltext" | "summary" | "notes" | "annotations" | "sessions";
+type CreatingSection = "folder" | "tag" | "project" | null;
 type NavView =
   | { kind: "all" }
   | { kind: "recent" }
@@ -43,6 +53,13 @@ type NavView =
   | { kind: "trash" }
   | { kind: "folder"; folderId: string }
   | { kind: "tag"; tagId: string };
+
+const PARSE_STATUS_LABELS: Record<string, string> = {
+  pending: "待解析",
+  running: "解析中",
+  degraded: "部分解析",
+  failed: "解析失败",
+};
 
 function parseBadgeVariant(status: string): "success" | "warning" | "destructive" | "neutral" {
   if (status === "ready") return "success";
@@ -55,7 +72,6 @@ export function LibraryPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { data: auth } = useAuthMe(true);
-  const openTab = useWorkspaceStore((s) => s.openTab);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [nav, setNav] = useState<NavView>({ kind: "all" });
@@ -68,16 +84,25 @@ export function LibraryPage() {
   const [arxivText, setArxivText] = useState("");
   const [lastBatch, setLastBatch] = useState<ImportBatchResponse | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const [creatingSection, setCreatingSection] = useState<CreatingSection>(null);
   const [newFolderName, setNewFolderName] = useState("");
   const [newTagName, setNewTagName] = useState("");
   const [newProjectName, setNewProjectName] = useState("");
+
   const [agentDrawerOpen, setAgentDrawerOpen] = useState(false);
+  const [inspectedDocId, setInspectedDocId] = useState<string | null>(null);
+  const [sidebarWidth, setSidebarWidth] = useState(232);
+  const [rightPaneWidth, setRightPaneWidth] = useState(460);
+  const [resizingEdge, setResizingEdge] = useState<"left" | "right" | null>(null);
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
+  const [copiedCitation, setCopiedCitation] = useState(false);
   const [citationModal, setCitationModal] = useState<{
     open: boolean;
+    docIds: string[];
     format: CitationFormat;
     content: string;
-  }>({ open: false, format: "bibtex", content: "" });
+  }>({ open: false, docIds: [], format: "bibtex", content: "" });
   const [purgeTarget, setPurgeTarget] = useState<components["schemas"]["DeleteImpactResponse"] | null>(
     null,
   );
@@ -175,6 +200,7 @@ export function LibraryPage() {
     },
     onSuccess: () => {
       setNewFolderName("");
+      setCreatingSection(null);
       void queryClient.invalidateQueries({ queryKey: ["folders"] });
     },
   });
@@ -202,6 +228,7 @@ export function LibraryPage() {
     },
     onSuccess: () => {
       setNewTagName("");
+      setCreatingSection(null);
       void queryClient.invalidateQueries({ queryKey: ["tags"] });
     },
   });
@@ -216,6 +243,7 @@ export function LibraryPage() {
     },
     onSuccess: (created) => {
       setNewProjectName("");
+      setCreatingSection(null);
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
       void navigate(`/projects/${created.project.id}`);
     },
@@ -265,6 +293,7 @@ export function LibraryPage() {
     },
     onSuccess: () => {
       setPurgeTarget(null);
+      setInspectedDocId(null);
       void queryClient.invalidateQueries({ queryKey: ["documents"] });
       void queryClient.invalidateQueries({ queryKey: ["folders"] });
     },
@@ -280,11 +309,13 @@ export function LibraryPage() {
   }
 
   async function handleExportCitations(docIds: string[], format: CitationFormat) {
+    if (docIds.length === 0) return;
     const { data, error } = await apiClient.POST("/api/v1/citations/export", {
       body: { doc_ids: docIds, format },
     });
     if (!error && data) {
-      setCitationModal({ open: true, format, content: data.content });
+      setCopiedCitation(false);
+      setCitationModal({ open: true, docIds, format, content: data.content });
     }
   }
 
@@ -302,6 +333,11 @@ export function LibraryPage() {
   function handleSearchSubmit(e: FormEvent) {
     e.preventDefault();
     setActiveQuery(searchInput);
+  }
+
+  function handleClearSearch() {
+    setSearchInput("");
+    setActiveQuery("");
   }
 
   function handleArxivSubmit(e: FormEvent) {
@@ -326,6 +362,35 @@ export function LibraryPage() {
     return map;
   }, [foldersQuery.data]);
 
+  const currentViewTitle = useMemo(() => {
+    switch (nav.kind) {
+      case "all":
+        return "全部文献";
+      case "recent":
+        return "最近阅读";
+      case "starred":
+        return "星标收藏";
+      case "unclassified":
+        return "未分类";
+      case "archived":
+        return "已归档";
+      case "trash":
+        return "回收站";
+      case "folder":
+        return (foldersQuery.data ?? []).find((f) => f.id === nav.folderId)?.name ?? "文件夹";
+      case "tag": {
+        const tag = (tagsQuery.data ?? []).find((t) => t.id === nav.tagId);
+        return tag ? `# ${tag.name}` : "标签";
+      }
+    }
+  }, [nav, foldersQuery.data, tagsQuery.data]);
+
+  function toggleDocSelection(docId: string, checked: boolean) {
+    setSelectedDocIds((prev) =>
+      checked ? (prev.includes(docId) ? prev : [...prev, docId]) : prev.filter((id) => id !== docId),
+    );
+  }
+
   function renderFolderTree(parentId: string | null, depth: number) {
     const list = childrenByParent.get(parentId) ?? [];
     return list.map((f) => {
@@ -334,27 +399,35 @@ export function LibraryPage() {
         <div key={f.id}>
           <div
             style={{ paddingLeft: `${8 + depth * 14}px` }}
-            className={`group flex items-center justify-between rounded px-2 py-1 text-[12px] ${
-              active ? "bg-card font-medium text-primary border border-border" : "hover:bg-muted"
-            }`}
+            className={cn(
+              "group flex h-7 items-center justify-between rounded-md pr-1.5 text-[13px] transition-colors duration-150",
+              active
+                ? "bg-muted font-medium text-foreground"
+                : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+            )}
           >
             <button
               type="button"
               onClick={() => setNav({ kind: "folder", folderId: f.id })}
-              className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
             >
-              <Folder className="size-3.5 shrink-0 text-primary" />
+              <Folder className="size-3.5 shrink-0 opacity-75" strokeWidth={1.75} />
               <span className="truncate">{f.name}</span>
-              <span className="font-mono text-[10px] text-muted-foreground">{f.document_count}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => deleteFolderMutation.mutate(f.id)}
-              className="hidden rounded p-0.5 text-muted-foreground hover:text-destructive group-hover:block"
-              title="删除文件夹（仅解除分类，不删文献）"
-            >
-              <Trash2 className="size-3" />
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              <span className="tabular-nums text-[11px] text-subtle-foreground group-hover:hidden">
+                {f.document_count}
+              </span>
+              <button
+                type="button"
+                onClick={() => deleteFolderMutation.mutate(f.id)}
+                className="hidden cursor-pointer rounded p-0.5 text-subtle-foreground hover:text-destructive group-hover:inline-flex"
+                title="删除文件夹（仅解除分类，不删文献）"
+                aria-label={`删除文件夹 ${f.name}`}
+              >
+                <Trash2 className="size-3" strokeWidth={1.75} />
+              </button>
+            </div>
           </div>
           {renderFolderTree(f.id, depth + 1)}
         </div>
@@ -362,11 +435,46 @@ export function LibraryPage() {
     });
   }
 
+  const startResize = useCallback(
+    (edge: "left" | "right", e: ReactMouseEvent) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startWidth = edge === "left" ? sidebarWidth : rightPaneWidth;
+      setResizingEdge(edge);
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+
+      const onMove = (ev: MouseEvent) => {
+        const delta = ev.clientX - startX;
+        if (edge === "left") {
+          setSidebarWidth(Math.min(340, Math.max(180, startWidth + delta)));
+        } else {
+          setRightPaneWidth(Math.min(820, Math.max(340, startWidth - delta)));
+        }
+      };
+
+      const onUp = () => {
+        setResizingEdge(null);
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+      };
+
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    },
+    [sidebarWidth, rightPaneWidth],
+  );
+
   const docs = docsQuery.data ?? [];
+  const folders = foldersQuery.data ?? [];
+  const tags = tagsQuery.data ?? [];
+  const projects = projectsQuery.data ?? [];
 
   return (
     <div
-      className="flex flex-1 overflow-hidden bg-background"
+      className="flex h-[calc(100vh-36px)] flex-1 overflow-hidden bg-background"
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
@@ -374,10 +482,14 @@ export function LibraryPage() {
       onDragLeave={() => setDragging(false)}
       onDrop={handleDrop}
     >
-      {/* Left Navigation Sidebar */}
-      <aside className="flex w-60 shrink-0 flex-col justify-between overflow-y-auto border-r border-border bg-surface p-3">
-        <div className="space-y-4">
-          <div className="space-y-0.5">
+      {/* Left Navigation Sidebar — Quiet Notion-style Chrome (Resizable) */}
+      <aside
+        style={{ width: `${sidebarWidth}px` }}
+        className="flex shrink-0 flex-col justify-between overflow-y-auto bg-surface px-2.5 py-3"
+      >
+        <div className="space-y-5">
+          {/* Primary Views */}
+          <nav className="space-y-0.5" aria-label="文献视图">
             {(
               [
                 { kind: "all", label: "全部文献", icon: BookOpen },
@@ -393,366 +505,563 @@ export function LibraryPage() {
                   key={item.kind}
                   type="button"
                   onClick={() => setNav({ kind: item.kind })}
-                  className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-[12px] ${
+                  className={cn(
+                    "flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] transition-colors duration-150",
                     active
-                      ? "bg-card font-medium text-primary border border-border"
-                      : "text-foreground hover:bg-muted"
-                  }`}
+                      ? "bg-muted font-medium text-foreground"
+                      : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                  )}
                 >
-                  <Icon className="size-3.5" />
-                  {item.label}
+                  <Icon className="size-3.5 shrink-0 opacity-80" strokeWidth={1.75} />
+                  <span>{item.label}</span>
                 </button>
               );
             })}
-          </div>
+          </nav>
 
           {/* Nested Folders */}
-          <div>
-            <div className="mb-1 flex items-center justify-between px-1 text-[11px] font-medium text-muted-foreground">
-              <span>文件夹</span>
-              <FolderPlus className="size-3" />
-            </div>
-            <div className="space-y-0.5">{renderFolderTree(null, 0)}</div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (newFolderName.trim()) createFolderMutation.mutate(newFolderName.trim());
-              }}
-              className="mt-1.5 flex items-center gap-1"
-            >
-              <input
-                value={newFolderName}
-                onChange={(e) => setNewFolderName(e.target.value)}
-                placeholder="新建文件夹..."
-                className="h-6 flex-1 rounded border border-border bg-card px-1.5 text-[11px]"
-              />
+          <section className="group/section">
+            <div className="mb-1 flex items-center justify-between px-2">
+              <span className="text-[11px] font-medium text-subtle-foreground">文件夹</span>
               <button
-                type="submit"
-                className="rounded border border-border bg-card p-1 hover:bg-muted"
+                type="button"
+                onClick={() =>
+                  setCreatingSection((cur) => (cur === "folder" ? null : "folder"))
+                }
+                className={cn(
+                  "cursor-pointer rounded p-0.5 text-subtle-foreground transition-opacity duration-150 hover:bg-muted hover:text-foreground",
+                  creatingSection === "folder"
+                    ? "opacity-100"
+                    : "opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100",
+                )}
                 title="新建文件夹"
+                aria-label="新建文件夹"
               >
-                <Plus className="size-3" />
+                <Plus className="size-3.5" strokeWidth={1.75} />
               </button>
-            </form>
-          </div>
+            </div>
+            {creatingSection === "folder" && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (newFolderName.trim()) createFolderMutation.mutate(newFolderName.trim());
+                }}
+                className="mb-1.5 px-1"
+              >
+                <Input
+                  autoFocus
+                  value={newFolderName}
+                  onChange={(e) => setNewFolderName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setCreatingSection(null);
+                      setNewFolderName("");
+                    }
+                  }}
+                  placeholder="文件夹名称，回车创建"
+                  className="h-7 text-[12px]"
+                />
+              </form>
+            )}
+            <div className="space-y-0.5">
+              {folders.length > 0 ? (
+                renderFolderTree(null, 0)
+              ) : (
+                <p className="px-2 py-1 text-[12px] text-subtle-foreground">暂无文件夹</p>
+              )}
+            </div>
+          </section>
 
           {/* Free Tags */}
-          <div>
-            <div className="mb-1 flex items-center justify-between px-1 text-[11px] font-medium text-muted-foreground">
-              <span>标签</span>
-              <Tag className="size-3" />
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {(tagsQuery.data ?? []).map((t) => {
-                const active = nav.kind === "tag" && nav.tagId === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setNav({ kind: "tag", tagId: t.id })}
-                    className={`rounded-full px-2 py-0.5 text-[11px] ${
-                      active
-                        ? "bg-primary text-primary-foreground"
-                        : "border border-border bg-card text-foreground hover:bg-muted"
-                    }`}
-                  >
-                    #{t.name}
-                  </button>
-                );
-              })}
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (newTagName.trim()) createTagMutation.mutate(newTagName.trim());
-              }}
-              className="mt-1.5 flex items-center gap-1"
-            >
-              <input
-                value={newTagName}
-                onChange={(e) => setNewTagName(e.target.value)}
-                placeholder="新建标签..."
-                className="h-6 flex-1 rounded border border-border bg-card px-1.5 text-[11px]"
-              />
+          <section className="group/section">
+            <div className="mb-1 flex items-center justify-between px-2">
+              <span className="text-[11px] font-medium text-subtle-foreground">标签</span>
               <button
-                type="submit"
-                className="rounded border border-border bg-card p-1 hover:bg-muted"
+                type="button"
+                onClick={() => setCreatingSection((cur) => (cur === "tag" ? null : "tag"))}
+                className={cn(
+                  "cursor-pointer rounded p-0.5 text-subtle-foreground transition-opacity duration-150 hover:bg-muted hover:text-foreground",
+                  creatingSection === "tag"
+                    ? "opacity-100"
+                    : "opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100",
+                )}
                 title="新建标签"
+                aria-label="新建标签"
               >
-                <Plus className="size-3" />
+                <Plus className="size-3.5" strokeWidth={1.75} />
               </button>
-            </form>
-          </div>
+            </div>
+            {creatingSection === "tag" && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (newTagName.trim()) createTagMutation.mutate(newTagName.trim());
+                }}
+                className="mb-1.5 px-1"
+              >
+                <Input
+                  autoFocus
+                  value={newTagName}
+                  onChange={(e) => setNewTagName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setCreatingSection(null);
+                      setNewTagName("");
+                    }
+                  }}
+                  placeholder="标签名，回车创建"
+                  className="h-7 text-[12px]"
+                />
+              </form>
+            )}
+            {tags.length > 0 ? (
+              <div className="flex flex-wrap gap-1 px-1.5">
+                {tags.map((t) => {
+                  const active = nav.kind === "tag" && nav.tagId === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setNav({ kind: "tag", tagId: t.id })}
+                      className={cn(
+                        "inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-[12px] transition-colors duration-150",
+                        active
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      <Tag className="size-2.5 opacity-70" strokeWidth={1.75} />
+                      {t.name}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="px-2 py-1 text-[12px] text-subtle-foreground">暂无标签</p>
+            )}
+          </section>
 
           {/* Research Projects */}
-          <div>
-            <div className="mb-1 flex items-center justify-between px-1 text-[11px] font-medium text-muted-foreground">
-              <span>研究项目</span>
-              <Briefcase className="size-3" />
-            </div>
-            <div className="space-y-0.5">
-              {(projectsQuery.data ?? []).map((p) => (
-                <Link
-                  key={p.id}
-                  to={`/projects/${p.id}`}
-                  className="flex items-center justify-between rounded px-2 py-1 text-[12px] text-foreground hover:bg-muted"
-                >
-                  <span className="truncate">{p.name}</span>
-                  <span className="font-mono text-[10px] text-muted-foreground">
-                    {p.document_count}
-                  </span>
-                </Link>
-              ))}
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (newProjectName.trim()) createProjectMutation.mutate(newProjectName.trim());
-              }}
-              className="mt-1.5 flex items-center gap-1"
-            >
-              <input
-                value={newProjectName}
-                onChange={(e) => setNewProjectName(e.target.value)}
-                placeholder="新建研究项目..."
-                className="h-6 flex-1 rounded border border-border bg-card px-1.5 text-[11px]"
-              />
+          <section className="group/section">
+            <div className="mb-1 flex items-center justify-between px-2">
+              <span className="text-[11px] font-medium text-subtle-foreground">研究项目</span>
               <button
-                type="submit"
-                className="rounded border border-border bg-card p-1 hover:bg-muted"
-                title="新建项目"
+                type="button"
+                onClick={() =>
+                  setCreatingSection((cur) => (cur === "project" ? null : "project"))
+                }
+                className={cn(
+                  "cursor-pointer rounded p-0.5 text-subtle-foreground transition-opacity duration-150 hover:bg-muted hover:text-foreground",
+                  creatingSection === "project"
+                    ? "opacity-100"
+                    : "opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100",
+                )}
+                title="新建研究项目"
+                aria-label="新建研究项目"
               >
-                <Plus className="size-3" />
+                <Plus className="size-3.5" strokeWidth={1.75} />
               </button>
-            </form>
-          </div>
+            </div>
+            {creatingSection === "project" && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (newProjectName.trim()) createProjectMutation.mutate(newProjectName.trim());
+                }}
+                className="mb-1.5 px-1"
+              >
+                <Input
+                  autoFocus
+                  value={newProjectName}
+                  onChange={(e) => setNewProjectName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setCreatingSection(null);
+                      setNewProjectName("");
+                    }
+                  }}
+                  placeholder="项目名称，回车创建"
+                  className="h-7 text-[12px]"
+                />
+              </form>
+            )}
+            <div className="space-y-0.5">
+              {projects.length > 0 ? (
+                projects.map((p) => (
+                  <Link
+                    key={p.id}
+                    to={`/projects/${p.id}`}
+                    className="flex h-7 items-center justify-between rounded-md px-2 text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-muted/70 hover:text-foreground"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Briefcase className="size-3.5 shrink-0 opacity-75" strokeWidth={1.75} />
+                      <span className="truncate">{p.name}</span>
+                    </span>
+                    <span className="tabular-nums text-[11px] text-subtle-foreground">
+                      {p.document_count}
+                    </span>
+                  </Link>
+                ))
+              ) : (
+                <p className="px-2 py-1 text-[12px] text-subtle-foreground">暂无研究项目</p>
+              )}
+            </div>
+          </section>
         </div>
 
         {/* Bottom Lifecycle */}
-        <div className="mt-4 space-y-0.5 border-t border-border pt-2">
+        <div className="mt-6 space-y-0.5 border-t border-border pt-2.5">
           <button
             type="button"
             onClick={() => setNav({ kind: "archived" })}
-            className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-[12px] ${
+            className={cn(
+              "flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] transition-colors duration-150",
               nav.kind === "archived"
-                ? "bg-card font-medium text-primary border border-border"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
+                ? "bg-muted font-medium text-foreground"
+                : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+            )}
           >
-            <Archive className="size-3.5" />
+            <Archive className="size-3.5 opacity-75" strokeWidth={1.75} />
             已归档
           </button>
           <button
             type="button"
             onClick={() => setNav({ kind: "trash" })}
-            className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-[12px] ${
+            className={cn(
+              "flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] transition-colors duration-150",
               nav.kind === "trash"
-                ? "bg-card font-medium text-destructive border border-border"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
+                ? "bg-muted font-medium text-destructive"
+                : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+            )}
           >
-            <Trash2 className="size-3.5" />
+            <Trash2 className="size-3.5 opacity-75" strokeWidth={1.75} />
             回收站
           </button>
         </div>
       </aside>
 
+      {/* Left Sidebar Resize Handle */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="调节左侧栏宽度"
+        onMouseDown={(e) => startResize("left", e)}
+        className={cn(
+          "relative w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-right-[3px] before:-left-[3px] before:content-[''] hover:bg-border-strong",
+          resizingEdge === "left" && "bg-foreground/40",
+        )}
+      />
+
       {/* Main Library Area */}
-      <main className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-serif text-[22px] font-semibold text-foreground">个人文献库</h1>
-            <p className="text-[12px] text-muted-foreground">
-              支持嵌套文件夹、自由标签、归档/回收站生命周期与 BibTeX / GB/T 7714 / IEEE 导出。
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf,application/pdf"
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                handleFiles(e.target.files);
-                e.target.value = "";
-              }}
-            />
-            {selectedDocIds.length > 0 && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void handleExportCitations(selectedDocIds, "bibtex")}
-              >
-                <Copy className="size-3.5" />
-                导出引用 ({selectedDocIds.length})
-              </Button>
-            )}
-            <Button variant="secondary" size="sm" onClick={() => setArxivModalOpen(true)}>
-              <Link2 className="size-3.5" />
-              粘贴 arXiv
-            </Button>
-            <Button size="sm" onClick={() => fileInputRef.current?.click()}>
-              <Upload className="size-3.5" />
-              上传 PDF
-            </Button>
-            <Button
-              variant={agentDrawerOpen ? "primary" : "secondary"}
-              size="sm"
-              onClick={() => setAgentDrawerOpen((v) => !v)}
-            >
-              <MessageSquare className="size-3.5" />
-              Library Agent
-            </Button>
-          </div>
-        </div>
-
-        {/* Search & View Controls */}
-        <div className="flex flex-wrap items-center gap-2">
-          <form onSubmit={handleSearchSubmit} className="flex flex-1 items-center gap-1.5">
-            <select
-              value={searchScope}
-              onChange={(e) => setSearchScope(e.target.value as SearchScope)}
-              className="h-8 rounded-md border border-border bg-card px-2 text-[12px]"
-            >
-              <option value="all">全部字段</option>
-              <option value="metadata">元数据</option>
-              <option value="fulltext">原文全文</option>
-              <option value="summary">AI 速览</option>
-              <option value="notes">个人笔记</option>
-              <option value="annotations">批注</option>
-              <option value="sessions">历史会话</option>
-            </select>
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" />
-              <Input
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="按标题、作者、年份、代码链接、速览或笔记检索..."
-                className="h-8 pl-8 text-[13px]"
-              />
+      <main className="flex flex-1 flex-col overflow-y-auto px-8 py-6">
+        <div className="mx-auto flex w-full max-w-[1040px] flex-1 flex-col gap-5">
+          {/* Header Row — Title + Count on left, single solid primary CTA on right */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-baseline gap-2.5">
+              <h1 className="font-serif text-[20px] font-semibold tracking-tight text-foreground">
+                {currentViewTitle}
+              </h1>
+              {!docsQuery.isPending && (
+                <span className="tabular-nums text-[12px] text-subtle-foreground">
+                  {docs.length} 篇
+                </span>
+              )}
             </div>
-            <Button type="submit" variant="secondary" size="sm" className="h-8">
-              搜索
-            </Button>
-          </form>
 
-          <div className="flex items-center rounded-md border border-border bg-card p-0.5">
-            <button
-              type="button"
-              onClick={() => setViewLayout("detailed")}
-              className={`rounded p-1 ${viewLayout === "detailed" ? "bg-muted text-foreground" : "text-muted-foreground"}`}
-              title="详细列表视图"
-            >
-              <LayoutGrid className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewLayout("compact")}
-              className={`rounded p-1 ${viewLayout === "compact" ? "bg-muted text-foreground" : "text-muted-foreground"}`}
-              title="紧凑表格视图"
-            >
-              <List className="size-3.5" />
-            </button>
+            <div className="flex items-center gap-1.5">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,application/pdf"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  handleFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              <Button
+                variant={agentDrawerOpen ? "subtle" : "ghost"}
+                size="sm"
+                onClick={() =>
+                  setAgentDrawerOpen((v) => {
+                    const next = !v;
+                    if (next) setInspectedDocId(null);
+                    return next;
+                  })
+                }
+              >
+                <MessageSquare className="size-3.5" strokeWidth={1.75} />
+                文献问答
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setArxivModalOpen(true)}>
+                <Link2 className="size-3.5" strokeWidth={1.75} />
+                arXiv 导入
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => fileInputRef.current?.click()}>
+                <Upload className="size-3.5" strokeWidth={1.75} />
+                上传 PDF
+              </Button>
+            </div>
           </div>
-        </div>
 
-        {dragging && (
-          <div className="rounded-lg border-2 border-dashed border-primary bg-highlight-soft/40 p-6 text-center text-[13px] font-medium text-primary">
-            松开鼠标即可批量上传 PDF
-          </div>
-        )}
-        {uploadError && (
-          <div className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">
-            {uploadError}
-          </div>
-        )}
-        {lastBatch && <ImportFeedbackCard batch={lastBatch} onDismiss={() => setLastBatch(null)} />}
+          {/* Search & View Controls */}
+          <div className="flex flex-wrap items-center gap-2">
+            <form onSubmit={handleSearchSubmit} className="flex flex-1 items-center gap-2">
+              <Select
+                uiSize="md"
+                value={searchScope}
+                onChange={(e) => setSearchScope(e.target.value as SearchScope)}
+                aria-label="检索范围"
+              >
+                <option value="all">全部字段</option>
+                <option value="metadata">元数据</option>
+                <option value="fulltext">原文全文</option>
+                <option value="summary">AI 速览</option>
+                <option value="notes">个人笔记</option>
+                <option value="annotations">批注</option>
+                <option value="sessions">历史会话</option>
+              </Select>
+              <div className="relative flex-1">
+                <Search
+                  className="pointer-events-none absolute top-2 left-2.5 size-4 text-subtle-foreground"
+                  strokeWidth={1.75}
+                />
+                <Input
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="搜索标题、作者、年份、速览或笔记..."
+                  className="h-8 pr-8 pl-8 text-[13px]"
+                />
+                {(searchInput || activeQuery) && (
+                  <button
+                    type="button"
+                    onClick={handleClearSearch}
+                    className="absolute top-1.5 right-2 cursor-pointer rounded p-0.5 text-subtle-foreground hover:bg-muted hover:text-foreground"
+                    aria-label="清除搜索"
+                  >
+                    <X className="size-3.5" strokeWidth={1.75} />
+                  </button>
+                )}
+              </div>
+              <Button type="submit" variant="secondary" size="md">
+                搜索
+              </Button>
+            </form>
 
-        {/* Document List / Table */}
-        {docsQuery.isPending ? (
-          <p className="text-[13px] text-muted-foreground">正在加载文献...</p>
-        ) : docs.length === 0 ? (
-          <Card>
-            <CardContent className="py-10 text-center text-[13px] text-muted-foreground">
-              当前视图暂无文献。
-            </CardContent>
-          </Card>
-        ) : viewLayout === "compact" ? (
-          <div className="overflow-x-auto rounded-lg border border-border bg-card">
-            <table className="w-full text-left text-[12px]">
-              <thead className="border-b border-border bg-surface text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-2">选</th>
-                  <th className="px-3 py-2">标题</th>
-                  <th className="px-3 py-2">年份 / 会议</th>
-                  <th className="px-3 py-2">状态</th>
-                  <th className="px-3 py-2">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {docs.map((doc) => (
-                  <tr key={doc.id} className="hover:bg-background">
-                    <td className="px-3 py-2">
-                      <input
-                        type="checkbox"
-                        checked={selectedDocIds.includes(doc.id)}
-                        onChange={(e) =>
-                          setSelectedDocIds((prev) =>
-                            e.target.checked ? [...prev, doc.id] : prev.filter((id) => id !== doc.id),
-                          )
-                        }
-                      />
-                    </td>
-                    <td className="px-3 py-2 font-medium">
-                      <Link to={`/papers/${doc.id}`} className="hover:text-primary hover:underline">
-                        {doc.title}
-                      </Link>
-                    </td>
-                    <td className="px-3 py-2 text-muted-foreground">
-                      {[doc.year, doc.venue].filter(Boolean).join(" · ") || "—"}
-                    </td>
-                    <td className="px-3 py-2">
-                      <Badge variant={parseBadgeVariant(doc.parse_status)}>{doc.parse_status}</Badge>
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="flex items-center gap-1.5">
-                        <Link to={`/reader/${doc.id}`} className="text-primary hover:underline">
-                          精读
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => void handleExportCitations([doc.id], "bibtex")}
-                          className="text-muted-foreground hover:text-foreground"
-                        >
-                          引用
-                        </button>
-                      </div>
-                    </td>
+            <div className="flex items-center rounded-md bg-surface p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewLayout("detailed")}
+                className={cn(
+                  "cursor-pointer rounded-sm p-1.5 transition-colors duration-150",
+                  viewLayout === "detailed"
+                    ? "bg-card text-foreground shadow-[inset_0_0_0_1px_var(--color-border)]"
+                    : "text-subtle-foreground hover:text-foreground",
+                )}
+                title="列表视图"
+                aria-label="列表视图"
+              >
+                <LayoutGrid className="size-3.5" strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewLayout("compact")}
+                className={cn(
+                  "cursor-pointer rounded-sm p-1.5 transition-colors duration-150",
+                  viewLayout === "compact"
+                    ? "bg-card text-foreground shadow-[inset_0_0_0_1px_var(--color-border)]"
+                    : "text-subtle-foreground hover:text-foreground",
+                )}
+                title="表格视图"
+                aria-label="表格视图"
+              >
+                <List className="size-3.5" strokeWidth={1.75} />
+              </button>
+            </div>
+          </div>
+
+          {/* Contextual Batch Bar */}
+          {selectedDocIds.length > 0 && (
+            <div className="flex items-center justify-between rounded-md border border-border bg-surface px-3 py-1.5 text-[12px]">
+              <span className="tabular-nums text-muted-foreground">
+                已选择 <strong className="font-medium text-foreground">{selectedDocIds.length}</strong> 篇文献
+              </span>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleExportCitations(selectedDocIds, "bibtex")}
+                >
+                  <Copy className="size-3.5" strokeWidth={1.75} />
+                  导出引用
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSelectedDocIds([])}
+                >
+                  取消选择
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {dragging && (
+            <div className="rounded-lg border border-dashed border-primary bg-surface px-6 py-8 text-center text-[13px] font-medium text-foreground">
+              松开鼠标即可批量上传 PDF
+            </div>
+          )}
+          {uploadError && (
+            <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">
+              {uploadError}
+            </div>
+          )}
+          {lastBatch && <ImportFeedbackCard batch={lastBatch} onDismiss={() => setLastBatch(null)} />}
+
+          {/* Document List / Table */}
+          {docsQuery.isPending ? (
+            <div className="divide-y divide-border border-t border-border">
+              {[0, 1, 2, 3].map((idx) => (
+                <div key={idx} className="animate-pulse space-y-2 py-4">
+                  <div className="h-4 w-2/3 rounded bg-muted" />
+                  <div className="h-3 w-1/3 rounded bg-muted/70" />
+                </div>
+              ))}
+            </div>
+          ) : docs.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center border-t border-border py-20 text-center">
+              <p className="text-[14px] text-muted-foreground">
+                {activeQuery ? `没有找到与“${activeQuery}”匹配的文献` : "当前视图还没有文献"}
+              </p>
+              <div className="mt-4">
+                {activeQuery ? (
+                  <Button variant="secondary" size="sm" onClick={handleClearSearch}>
+                    清除搜索条件
+                  </Button>
+                ) : nav.kind !== "trash" && nav.kind !== "archived" ? (
+                  <Button variant="primary" size="sm" onClick={() => fileInputRef.current?.click()}>
+                    <Upload className="size-3.5" strokeWidth={1.75} />
+                    上传第一篇 PDF
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ) : viewLayout === "compact" ? (
+            <div className="overflow-x-auto rounded-lg border border-border bg-card">
+              <table className="w-full text-left text-[13px]">
+                <thead className="border-b border-border bg-surface text-[12px] font-medium text-muted-foreground">
+                  <tr>
+                    <th className="w-9 px-3 py-2" />
+                    <th className="px-3 py-2 font-medium">标题</th>
+                    <th className="w-44 px-3 py-2 font-medium">年份 / 会议</th>
+                    <th className="w-24 px-3 py-2 font-medium">状态</th>
+                    <th className="w-28 px-3 py-2 text-right font-medium">操作</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {docs.map((doc) => (
-              <Card key={doc.id} className="p-3.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                    <input
-                      type="checkbox"
-                      className="mt-1"
-                      checked={selectedDocIds.includes(doc.id)}
-                      onChange={(e) =>
-                        setSelectedDocIds((prev) =>
-                          e.target.checked ? [...prev, doc.id] : prev.filter((id) => id !== doc.id),
-                        )
-                      }
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {docs.map((doc) => {
+                    const checked = selectedDocIds.includes(doc.id);
+                    const inspected = inspectedDocId === doc.id;
+                    return (
+                      <tr
+                        key={doc.id}
+                        onClick={() => {
+                          setAgentDrawerOpen(false);
+                          setInspectedDocId(doc.id);
+                        }}
+                        className={cn(
+                          "group cursor-pointer transition-colors duration-150 hover:bg-background",
+                          inspected && "bg-surface/80",
+                        )}
+                      >
+                        <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            className="cursor-pointer accent-primary"
+                            checked={checked}
+                            onChange={(e) => toggleDocSelection(doc.id, e.target.checked)}
+                            aria-label={`选择 ${doc.title}`}
+                          />
+                        </td>
+                        <td className="px-3 py-2.5 font-medium text-foreground">
+                          <span className="hover:underline">{doc.title}</span>
+                        </td>
+                        <td className="tabular-nums px-3 py-2.5 text-[12px] text-muted-foreground">
+                          {[doc.year, doc.venue].filter(Boolean).join(" · ") || "—"}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          {doc.parse_status !== "ready" ? (
+                            <Badge variant={parseBadgeVariant(doc.parse_status)}>
+                              {PARSE_STATUS_LABELS[doc.parse_status] ?? doc.parse_status}
+                            </Badge>
+                          ) : (
+                            <span className="text-[12px] text-subtle-foreground">就绪</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                          <div className="inline-flex items-center gap-2 text-[12px]">
+                            <Link
+                              to={`/reader/${doc.id}`}
+                              className="font-medium text-foreground hover:underline"
+                            >
+                              阅读
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => void handleExportCitations([doc.id], "bibtex")}
+                              className="cursor-pointer text-muted-foreground hover:text-foreground"
+                            >
+                              引用
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="divide-y divide-border border-t border-border">
+              {docs.map((doc) => {
+                const checked = selectedDocIds.includes(doc.id);
+                const inspected = inspectedDocId === doc.id;
+                const metaParts = [
+                  (doc.authors ?? []).slice(0, 3).join(", "),
+                  doc.year ? String(doc.year) : "",
+                  doc.venue ?? "",
+                ].filter(Boolean);
+
+                return (
+                  <article
+                    key={doc.id}
+                    onClick={() => {
+                      setAgentDrawerOpen(false);
+                      setInspectedDocId(doc.id);
+                    }}
+                    className={cn(
+                      "group -mx-3 flex cursor-pointer items-start justify-between gap-4 rounded-md px-3 py-3.5 transition-colors duration-150 hover:bg-surface/65",
+                      (checked || inspected) && "bg-surface/85",
+                    )}
+                  >
+                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                      <div
+                        className="mt-1 flex shrink-0 items-center gap-1.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          className={cn(
+                            "cursor-pointer accent-primary transition-opacity duration-150",
+                            checked
+                              ? "opacity-100"
+                              : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                          )}
+                          checked={checked}
+                          onChange={(e) => toggleDocSelection(doc.id, e.target.checked)}
+                          aria-label={`选择 ${doc.title}`}
+                        />
                         <button
                           type="button"
                           onClick={() =>
@@ -761,174 +1070,254 @@ export function LibraryPage() {
                               patch: { is_starred: !doc.is_starred },
                             })
                           }
-                          className={
-                            doc.is_starred ? "text-highlight" : "text-muted-foreground hover:text-highlight"
-                          }
-                          title="星标收藏"
+                          className={cn(
+                            "cursor-pointer transition-opacity duration-150",
+                            doc.is_starred
+                              ? "text-highlight opacity-100"
+                              : "text-subtle-foreground opacity-40 hover:text-highlight hover:opacity-100 group-hover:opacity-80",
+                          )}
+                          title={doc.is_starred ? "取消星标" : "星标收藏"}
+                          aria-label={doc.is_starred ? "取消星标" : "星标收藏"}
                         >
-                          <Star className="size-3.5" fill={doc.is_starred ? "currentColor" : "none"} />
+                          <Star
+                            className="size-3.5"
+                            strokeWidth={1.75}
+                            fill={doc.is_starred ? "currentColor" : "none"}
+                          />
                         </button>
-                        <Link
-                          to={`/papers/${doc.id}`}
-                          onClick={() =>
-                            openTab({
-                              tabId: `paper:${doc.id}`,
-                              route: `/papers/${doc.id}`,
-                              title: doc.title,
-                              kind: "paper",
-                            })
-                          }
-                          className="truncate font-serif text-[16px] font-semibold text-foreground hover:text-primary"
-                        >
-                          {doc.title}
-                        </Link>
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
-                        {(doc.authors ?? []).length > 0 && (
-                          <span>{(doc.authors ?? []).slice(0, 3).join(", ")}</span>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate font-serif text-[16px] font-semibold leading-snug text-foreground">
+                            {doc.title}
+                          </span>
+                          {doc.parse_status !== "ready" && (
+                            <Badge variant={parseBadgeVariant(doc.parse_status)}>
+                              {PARSE_STATUS_LABELS[doc.parse_status] ?? doc.parse_status}
+                            </Badge>
+                          )}
+                        </div>
+
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-muted-foreground">
+                          {metaParts.length > 0 && (
+                            <span className="tabular-nums">{metaParts.join(" · ")}</span>
+                          )}
+                          {doc.citation_key && (
+                            <span className="font-mono text-[11px] text-subtle-foreground">
+                              {doc.citation_key}
+                            </span>
+                          )}
+                        </div>
+
+                        {doc.ai_brief_zh && (
+                          <p className="mt-1.5 line-clamp-2 max-w-[72ch] text-[13px] leading-relaxed text-muted-foreground">
+                            {doc.ai_brief_zh}
+                          </p>
                         )}
-                        {doc.year && <span>{doc.year}</span>}
-                        {doc.venue && <Badge variant="neutral">{doc.venue}</Badge>}
-                        <span className="font-mono text-[11px]">{doc.citation_key}</span>
-                        <Badge variant={parseBadgeVariant(doc.parse_status)}>
-                          解析: {doc.parse_status}
-                        </Badge>
                       </div>
-                      {doc.ai_brief_zh && (
-                        <p className="mt-1.5 text-[12px] leading-relaxed text-foreground">
-                          {doc.ai_brief_zh}
-                        </p>
+                    </div>
+
+                    {/* Row Actions — Quiet at rest, revealed on hover/focus */}
+                    <div
+                      className="flex shrink-0 items-center gap-1 pt-0.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Select
+                        uiSize="sm"
+                        variant="ghost"
+                        value={doc.read_status}
+                        onChange={(e) =>
+                          patchDocMutation.mutate({
+                            docId: doc.id,
+                            patch: {
+                              read_status: e.target.value as "unread" | "to_read" | "reading" | "read",
+                            },
+                          })
+                        }
+                        aria-label="阅读状态"
+                      >
+                        <option value="unread">未读</option>
+                        <option value="to_read">待读</option>
+                        <option value="reading">阅读中</option>
+                        <option value="read">已读</option>
+                      </Select>
+
+                      <Link
+                        to={`/reader/${doc.id}`}
+                        className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium text-foreground transition-colors duration-150 hover:bg-muted"
+                      >
+                        <FileText className="size-3.5 opacity-75" strokeWidth={1.75} />
+                        阅读
+                      </Link>
+
+                      {nav.kind === "trash" ? (
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            className="h-7 px-2 text-[11px]"
+                            onClick={() =>
+                              lifecycleMutation.mutate({ docId: doc.id, op: "restore" })
+                            }
+                          >
+                            <RotateCcw className="size-3" strokeWidth={1.75} />
+                            恢复
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-[11px] text-destructive hover:text-destructive"
+                            onClick={() => void openDeleteImpact(doc.id)}
+                          >
+                            彻底删除
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            title="导出引用"
+                            aria-label="导出引用"
+                            onClick={() => void handleExportCitations([doc.id], "bibtex")}
+                          >
+                            <Copy className="size-3.5" strokeWidth={1.75} />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            title={doc.is_archived ? "取消归档" : "归档"}
+                            aria-label={doc.is_archived ? "取消归档" : "归档"}
+                            onClick={() =>
+                              lifecycleMutation.mutate({
+                                docId: doc.id,
+                                op: doc.is_archived ? "unarchive" : "archive",
+                              })
+                            }
+                          >
+                            <Archive className="size-3.5" strokeWidth={1.75} />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-muted-foreground hover:text-destructive"
+                            title="移入回收站"
+                            aria-label="移入回收站"
+                            onClick={() =>
+                              lifecycleMutation.mutate({ docId: doc.id, op: "trash" })
+                            }
+                          >
+                            <Trash2 className="size-3.5" strokeWidth={1.75} />
+                          </Button>
+                        </div>
                       )}
                     </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <select
-                      value={doc.read_status}
-                      onChange={(e) =>
-                        patchDocMutation.mutate({
-                          docId: doc.id,
-                          patch: {
-                            read_status: e.target.value as "unread" | "to_read" | "reading" | "read",
-                          },
-                        })
-                      }
-                      className="h-7 rounded border border-border bg-card px-1.5 text-[11px]"
-                    >
-                      <option value="unread">未读</option>
-                      <option value="to_read">待读</option>
-                      <option value="reading">阅读中</option>
-                      <option value="read">已读</option>
-                    </select>
-                    <Link
-                      to={`/reader/${doc.id}`}
-                      className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-[12px] text-primary hover:bg-muted"
-                    >
-                      <FileText className="size-3.5" />
-                      阅读
-                    </Link>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 px-1.5"
-                      title="复制引用"
-                      onClick={() => void handleExportCitations([doc.id], "bibtex")}
-                    >
-                      <Copy className="size-3.5" />
-                    </Button>
-                    {nav.kind === "trash" ? (
-                      <>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          className="h-7 px-2 text-[11px]"
-                          onClick={() =>
-                            lifecycleMutation.mutate({ docId: doc.id, op: "restore" })
-                          }
-                        >
-                          <RotateCcw className="size-3" />
-                          恢复
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 px-2 text-[11px] text-destructive"
-                          onClick={() => void openDeleteImpact(doc.id)}
-                        >
-                          彻底删除
-                        </Button>
-                      </>
-                    ) : (
-                      <>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 px-1.5"
-                          title={doc.is_archived ? "取消归档" : "归档"}
-                          onClick={() =>
-                            lifecycleMutation.mutate({
-                              docId: doc.id,
-                              op: doc.is_archived ? "unarchive" : "archive",
-                            })
-                          }
-                        >
-                          <Archive className="size-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 px-1.5 text-muted-foreground hover:text-destructive"
-                          title="移入回收站"
-                          onClick={() =>
-                            lifecycleMutation.mutate({ docId: doc.id, op: "trash" })
-                          }
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </Card>
-            ))}
-          </div>
-        )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </main>
 
-      {/* Optional Global Library Agent Drawer */}
+      {/* Optional Right Column: Paper Inspector (3-column mode, Resizable) */}
+      {inspectedDocId && !agentDrawerOpen && (
+        <>
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="调节右侧详情栏宽度"
+            onMouseDown={(e) => startResize("right", e)}
+            className={cn(
+              "relative w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-right-[3px] before:-left-[3px] before:content-[''] hover:bg-border-strong",
+              resizingEdge === "right" && "bg-foreground/40",
+            )}
+          />
+          <aside
+            style={{ width: `${rightPaneWidth}px` }}
+            className="flex shrink-0 flex-col bg-card"
+          >
+            <PaperInspectorPanel
+              docId={inspectedDocId}
+              mode="inspector"
+              onClose={() => setInspectedDocId(null)}
+              onExportCitation={(id) => void handleExportCitations([id], "bibtex")}
+            />
+          </aside>
+        </>
+      )}
+
+      {/* Optional Global Library Agent Drawer (Resizable) */}
       {agentDrawerOpen && (
-        <aside className="flex w-[400px] shrink-0 flex-col border-l border-border bg-card">
-          <div className="flex h-9 items-center justify-between border-b border-border bg-surface px-3 text-[12px] font-medium">
-            <span>全局 Library Agent</span>
-            <button type="button" onClick={() => setAgentDrawerOpen(false)}>
-              <X className="size-3.5" />
-            </button>
+        <>
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="调节右侧问答栏宽度"
+            onMouseDown={(e) => startResize("right", e)}
+            className={cn(
+              "relative w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-right-[3px] before:-left-[3px] before:content-[''] hover:bg-border-strong",
+              resizingEdge === "right" && "bg-foreground/40",
+            )}
+          />
+          <aside
+            style={{ width: `${rightPaneWidth}px` }}
+            className="flex shrink-0 flex-col bg-card"
+          >
+          <div className="flex h-9 items-center justify-between border-b border-border bg-surface px-3 text-[12px] font-medium text-foreground">
+            <span>文献库问答</span>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="size-6"
+              onClick={() => setAgentDrawerOpen(false)}
+              aria-label="关闭文献库问答"
+            >
+              <X className="size-3.5" strokeWidth={1.75} />
+            </Button>
           </div>
           <div className="flex-1 overflow-hidden">
             <ChatWorkspace scopeType="library" aiReady={Boolean(auth?.ai_ready)} />
           </div>
         </aside>
+        </>
       )}
 
       {/* arXiv Modal */}
       {arxivModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/20 p-4">
-          <Card className="w-full max-w-lg p-4 shadow-popover">
-            <h2 className="mb-2 text-[15px] font-semibold">粘贴 arXiv 链接或 ID 批量收集</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/25 p-4 backdrop-blur-[1px]">
+          <Card className="w-full max-w-lg p-5 shadow-popover">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-[15px] font-semibold text-foreground">通过 arXiv 导入文献</h2>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setArxivModalOpen(false)}
+                aria-label="关闭"
+              >
+                <X className="size-4" strokeWidth={1.75} />
+              </Button>
+            </div>
             <form onSubmit={handleArxivSubmit} className="space-y-3">
               <textarea
                 rows={4}
                 value={arxivText}
                 onChange={(e) => setArxivText(e.target.value)}
                 placeholder="每行一条，例如：2304.01234 或 https://arxiv.org/abs/2304.01234"
-                className="w-full rounded-md border border-border bg-background p-2 text-[13px]"
+                className="w-full rounded-md border border-border bg-background p-2.5 text-[13px] text-foreground placeholder:text-subtle-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
               />
               <div className="flex justify-end gap-2">
-                <Button type="button" variant="secondary" size="sm" onClick={() => setArxivModalOpen(false)}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setArxivModalOpen(false)}
+                >
                   取消
                 </Button>
-                <Button type="submit" size="sm" disabled={arxivMutation.isPending}>
-                  提交收集
+                <Button type="submit" variant="primary" size="sm" disabled={arxivMutation.isPending}>
+                  开始导入
                 </Button>
               </div>
             </form>
@@ -938,45 +1327,56 @@ export function LibraryPage() {
 
       {/* Citation Export Modal */}
       {citationModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/20 p-4">
-          <Card className="w-full max-w-xl p-4 shadow-popover">
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-[15px] font-semibold">导出参考文献引用</h2>
-              <button
-                type="button"
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/25 p-4 backdrop-blur-[1px]">
+          <Card className="w-full max-w-xl p-5 shadow-popover">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-[15px] font-semibold text-foreground">导出参考文献引用</h2>
+              <Button
+                variant="ghost"
+                size="icon-sm"
                 onClick={() => setCitationModal((prev) => ({ ...prev, open: false }))}
+                aria-label="关闭"
               >
-                <X className="size-4" />
-              </button>
+                <X className="size-4" strokeWidth={1.75} />
+              </Button>
             </div>
-            <div className="mb-2 flex flex-wrap gap-1">
+            <div className="mb-3 flex flex-wrap gap-1">
               {(["bibtex", "citation_key", "latex_cite", "gbt7714", "ieee"] as const).map((fmt) => (
                 <Button
                   key={fmt}
                   size="sm"
                   variant={citationModal.format === fmt ? "primary" : "secondary"}
                   className="h-7 text-[11px]"
-                  onClick={() =>
-                    void handleExportCitations(
-                      selectedDocIds.length > 0 ? selectedDocIds : docs.slice(0, 1).map((d) => d.id),
-                      fmt,
-                    )
-                  }
+                  onClick={() => void handleExportCitations(citationModal.docIds, fmt)}
                 >
                   {fmt}
                 </Button>
               ))}
             </div>
-            <pre className="max-h-64 overflow-auto rounded border border-border bg-surface p-3 font-mono text-[12px]">
+            <pre className="max-h-64 overflow-auto rounded-md border border-border bg-surface p-3 font-mono text-[12px] text-foreground">
               {citationModal.content}
             </pre>
             <div className="mt-3 flex justify-end gap-2">
               <Button
+                variant="primary"
                 size="sm"
-                onClick={() => void navigator.clipboard?.writeText(citationModal.content)}
+                onClick={() => {
+                  void navigator.clipboard?.writeText(citationModal.content);
+                  setCopiedCitation(true);
+                  window.setTimeout(() => setCopiedCitation(false), 1800);
+                }}
               >
-                <Copy className="size-3.5" />
-                复制到剪贴板
+                {copiedCitation ? (
+                  <>
+                    <Check className="size-3.5" strokeWidth={1.75} />
+                    已复制
+                  </>
+                ) : (
+                  <>
+                    <Copy className="size-3.5" strokeWidth={1.75} />
+                    复制到剪贴板
+                  </>
+                )}
               </Button>
             </div>
           </Card>
@@ -985,15 +1385,15 @@ export function LibraryPage() {
 
       {/* Purge Delete Impact Modal */}
       {purgeTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/20 p-4">
-          <Card className="w-full max-w-md p-4 shadow-popover">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/25 p-4 backdrop-blur-[1px]">
+          <Card className="w-full max-w-md p-5 shadow-popover">
             <h2 className="mb-2 text-[15px] font-semibold text-destructive">
               确认彻底删除《{purgeTarget.title}》？
             </h2>
-            <p className="mb-2 text-[12px] text-muted-foreground">
+            <p className="mb-3 text-[12px] text-muted-foreground">
               彻底删除不可恢复，将同步清理原件 PDF、索引与以下关联内容：
             </p>
-            <ul className="mb-3 space-y-1 rounded bg-surface p-2.5 text-[12px]">
+            <ul className="mb-4 space-y-1 rounded-md bg-surface p-3 text-[12px] text-foreground">
               <li>关联个人笔记：{purgeTarget.note_count} 份</li>
               <li>关联批注：{purgeTarget.annotation_count} 条</li>
               <li>关联单篇会话：{purgeTarget.session_count} 条</li>
