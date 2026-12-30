@@ -22,7 +22,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **Stage 0** | 设计底座与全局外壳 | `DESIGN.md`, `frontend/src/shared/styles/theme.css`, `frontend/src/shared/ui/*`, `frontend/src/app/AppShell.tsx` | ✅ 已锁版 | `df95b32` |
 | **Stage 1** | 登录与初始化 | `frontend/src/features/auth/LoginPage.tsx`, `frontend/src/features/auth/SetupPage.tsx` | ✅ 已锁版 | `d6338c6` |
-| **Stage 2** | 文献库三栏工作台（Zotero 核心） | `frontend/src/features/library/LibraryPage.tsx`, `ImportFeedbackCard.tsx`, `frontend/src/features/details/PaperInspectorPanel.tsx`, `DetailsPage.tsx`, `SummaryCard.tsx` | 🟡 初版待验收 | `6c30bf1` |
+| **Stage 2** | 文献库三栏工作台（Zotero 核心） | `frontend/src/features/library/LibraryPage.tsx`, `ImportFeedbackCard.tsx`, `frontend/src/features/details/PaperInspectorPanel.tsx`, `DetailsPage.tsx`, `SummaryCard.tsx` | 🟡 初版待验收 | `4980424` |
 | **Stage 3** | Markdown 笔记系统（Typora / Obsidian 核心） | `frontend/src/features/notes/NoteEditorPane.tsx`, `CodeMirrorEditor.tsx`, `livePreview.ts`, `NotePage.tsx` | 🟡 初版待验收 | `75ca1e4` |
 | **Stage 4** | 论文精读与双语翻译（EasyRead 核心） | `frontend/src/features/reader/ReaderPage.tsx`, `PdfCanvasViewer.tsx`, `StructuredBlockViewer.tsx`, `SelectionToolbar.tsx`, `AnnotationsDrawer.tsx` | ⬜ 未开始 | — |
 | **Stage 5** | AI 问答与划词快问（NotebookLM 核心） | `frontend/src/features/chat/ChatWorkspace.tsx`, `ReaderChatSidebar.tsx`, `frontend/src/features/quick-chat/QuickChatPopover.tsx` | ⬜ 未开始 | — |
