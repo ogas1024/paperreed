@@ -11,7 +11,8 @@ COPY contracts/openapi.json /build/contracts/openapi.json
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
-COPY frontend/ ./
+COPY frontend/index.html frontend/tsconfig.json frontend/vite.config.ts ./
+COPY frontend/src/ ./src/
 RUN pnpm run build
 
 # ------------------------------------------------------------------------------
@@ -37,12 +38,17 @@ COPY --from=ghcr.io/astral-sh/uv:0.10.9 /uv /usr/local/bin/uv
 COPY backend/pyproject.toml backend/uv.lock ./backend/
 RUN uv sync --project backend --frozen --no-dev --no-install-project
 
-COPY backend/ ./backend/
-RUN uv sync --project backend --frozen --no-dev
-
-# Pre-download tiktoken cl100k_base encoding so offline containers never hit network (§12 Risk 2)
+# Cache the offline tokenizer with its pinned dependency, independently of source edits.
 RUN mkdir -p "${TIKTOKEN_CACHE_DIR}" \
-    && uv run --project backend python -c "import tiktoken; tiktoken.get_encoding('cl100k_base').encode('offline-check')"
+    && for attempt in 1 2 3; do \
+        /app/backend/.venv/bin/python -c "import tiktoken; tiktoken.get_encoding('cl100k_base').encode('offline-check')" && exit 0; \
+        sleep 2; \
+    done; exit 1
+
+COPY backend/alembic.ini ./backend/
+COPY backend/migrations/ ./backend/migrations/
+COPY backend/src/ ./backend/src/
+RUN uv sync --project backend --frozen --no-dev
 
 COPY --from=frontend-builder /build/frontend/dist /app/static
 

@@ -11,13 +11,19 @@ def test_V01_cross_tenant_isolation_api_files_tasks_and_admin(live_env: LiveEnv)
     c_admin = live_env.client
 
     # 1. Empty instance -> bootstrap initial admin (only allowed once)
-    assert c_admin.get("/api/v1/setup/status").json() == {"initialized": False}
+    assert c_admin.get("/api/v1/setup/status").json() == {
+        "initialized": False,
+        "web_setup_enabled": True,
+    }
     r_init = c_admin.post(
         "/api/v1/setup/init-admin",
         json={"username": "admin", "password": "AdminPassword123"},
     )
     assert r_init.status_code == 201
-    assert c_admin.get("/api/v1/setup/status").json() == {"initialized": True}
+    assert c_admin.get("/api/v1/setup/status").json() == {
+        "initialized": True,
+        "web_setup_enabled": True,
+    }
     assert (
         c_admin.post(
             "/api/v1/setup/init-admin",
@@ -311,3 +317,30 @@ def test_V01_retrieval_and_chat_tenant_isolation(tmp_path: Path) -> None:
             assert "HYPERION-7742" not in str(ev_b)
     finally:
         gen.close()
+
+
+def test_production_requires_local_bootstrap_and_invalidates_rotated_sessions(
+    live_env: LiveEnv,
+) -> None:
+    client = live_env.client
+    settings = live_env.container.settings
+    settings.app_env = "production"
+    settings.cookie_secure = None  # Clear the HTTP-only override from the test fixture.
+    assert client.get("/api/v1/setup/status").json() == {
+        "initialized": False,
+        "web_setup_enabled": False,
+    }
+    credentials = {"username": "operator", "password": "TestPassword123!"}
+    response = client.post("/api/v1/setup/init-admin", json=credentials)
+    assert response.status_code == 403
+    assert response.json()["code"] == "WEB_SETUP_DISABLED"
+    assert not live_env.container.identity.is_initialized()
+    live_env.container.identity.init_admin(**credentials)
+    login = client.post("/api/v1/auth/login", json=credentials)
+    assert login.status_code == 200
+    assert "Secure" in login.headers["set-cookie"]
+    # TestClient uses HTTP. Forward the test session explicitly, like an HTTPS browser.
+    headers = {"Cookie": f"paperreed_session={login.cookies['paperreed_session']}"}
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 200
+    settings.app_session_secret = "rotated-session-secret-for-test-only"
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 401

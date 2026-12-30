@@ -25,7 +25,7 @@ def get_database_url() -> str:
     configured = config.get_main_option("sqlalchemy.url")
     if configured:
         return configured
-    return "postgresql+psycopg://paperreed_owner:paperreed_owner@localhost:5432/paperreed"
+    return "postgresql+psycopg://postgres@localhost:5432/paperreed"
 
 
 # Register every module's declarative tables without importing the API or worker.

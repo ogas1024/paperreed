@@ -50,6 +50,7 @@ class HealthResponse(StrictModel):
 
 class SetupStatusResponse(StrictModel):
     initialized: bool
+    web_setup_enabled: bool
 
 
 __all__ = [

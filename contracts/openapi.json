@@ -4942,10 +4942,15 @@
           "initialized": {
             "title": "Initialized",
             "type": "boolean"
+          },
+          "web_setup_enabled": {
+            "title": "Web Setup Enabled",
+            "type": "boolean"
           }
         },
         "required": [
-          "initialized"
+          "initialized",
+          "web_setup_enabled"
         ],
         "title": "SetupStatusResponse",
         "type": "object"

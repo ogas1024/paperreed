@@ -25,6 +25,17 @@ export function App() {
   }
 
   if (setupQuery.isSuccess && !setupQuery.data.initialized) {
+    if (!setupQuery.data.web_setup_enabled) {
+      return (
+        <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-3 px-6">
+          <h1 className="font-serif text-xl font-semibold text-primary">PaperReed 等待初始化</h1>
+          <p className="text-sm text-muted-foreground">
+            请管理员在服务器上创建首个账号，完成后刷新此页。
+          </p>
+          <code className="rounded bg-surface p-3 text-xs">docker compose run --rm ops admin bootstrap</code>
+        </main>
+      );
+    }
     return (
       <Routes>
         <Route path="/setup" element={<SetupPage />} />

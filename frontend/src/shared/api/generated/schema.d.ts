@@ -3075,6 +3075,8 @@ export interface components {
         SetupStatusResponse: {
             /** Initialized */
             initialized: boolean;
+            /** Web Setup Enabled */
+            web_setup_enabled: boolean;
         };
         /** SummaryCitationDTO */
         SummaryCitationDTO: {

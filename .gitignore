@@ -37,3 +37,23 @@ node_modules/
 dist/
 .next/
 .DS_Store
+
+# Private local exports, data and deployment credentials
+/backups/
+/backup/
+*.tar.zst
+*.dump
+*.sql.gz
+*.log
+*.sqlite
+*.sqlite3
+*.sqlite*-wal
+*.sqlite*-shm
+.pnpm-store/
+.import_linter_cache/
+*.bundle
+/secrets/
+*.p12
+*.pfx
+/compose.override.yaml
+/docker-compose.override.yml

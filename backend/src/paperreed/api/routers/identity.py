@@ -16,6 +16,7 @@ from paperreed.api.deps import (
 from paperreed.api.schemas import SetupStatusResponse
 from paperreed.core.config import ModelSlot
 from paperreed.core.db import Actor
+from paperreed.core.storage import DomainError
 from paperreed.modules.identity.schemas import (
     AdminDiagnosticsResponse,
     AuthMeResponse,
@@ -48,7 +49,10 @@ def _set_session_cookie(response: Response, token: str, container: ServiceContai
 
 @router.get("/setup/status", response_model=SetupStatusResponse, tags=["auth"])
 def setup_status(container: ServiceContainer = Depends(get_container)) -> SetupStatusResponse:
-    return SetupStatusResponse(initialized=container.identity.is_initialized())
+    return SetupStatusResponse(
+        initialized=container.identity.is_initialized(),
+        web_setup_enabled=container.settings.web_setup_enabled,
+    )
 
 
 @router.post("/setup/init-admin", response_model=UserDTO, status_code=201, tags=["auth"])
@@ -56,6 +60,8 @@ def init_admin(
     body: InitAdminRequest,
     container: ServiceContainer = Depends(get_container),
 ) -> UserDTO:
+    if not container.settings.web_setup_enabled:
+        raise DomainError("WEB_SETUP_DISABLED", "Use the local admin bootstrap command", 403)
     return container.identity.init_admin(username=body.username, password=body.password)
 
 

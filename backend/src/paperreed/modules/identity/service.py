@@ -183,6 +183,9 @@ class IdentityService:
 
     # --- Authentication ---
 
+    def _session_digest(self, raw_token: str) -> bytes:
+        return hmac.digest(self._settings.app_session_secret.encode(), raw_token.encode(), "sha256")
+
     def login(
         self,
         *,
@@ -215,7 +218,7 @@ class IdentityService:
             self._limiter.reset(username, client_ip)
             raw_token = secrets.token_urlsafe(32)
             csrf_token = secrets.token_urlsafe(24)
-            token_hash = hashlib.sha256(raw_token.encode("utf-8")).digest()
+            token_hash = self._session_digest(raw_token)
             auth_session = AuthSessionModel(
                 id=new_id(),
                 user_id=user.id,
@@ -233,7 +236,7 @@ class IdentityService:
     def authenticate(self, raw_token: str) -> AuthenticatedSession:
         if not raw_token:
             raise DomainError("UNAUTHENTICATED", "Authentication required", status_code=401)
-        token_hash = hashlib.sha256(raw_token.encode("utf-8")).digest()
+        token_hash = self._session_digest(raw_token)
         now = utc_now()
         with open_system_session(self._factory) as session:
             auth_session = self._repo.get_session_by_token_hash(session, token_hash)

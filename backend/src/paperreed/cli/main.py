@@ -6,6 +6,7 @@ import tomllib
 from pathlib import Path
 
 import typer
+from pydantic import ValidationError
 
 from paperreed.api.app import create_app
 from paperreed.api.container import build_container
@@ -15,6 +16,7 @@ from paperreed.core.db import build_engine
 from paperreed.core.storage import DomainError
 from paperreed.modules.evaluation.schemas import CorpusFreezeConfig, EvalRunConfig
 from paperreed.modules.evaluation.service import EvalLayer, EvaluationService
+from paperreed.modules.identity.schemas import InitAdminRequest
 from paperreed.worker.main import WorkerRunner
 
 app = typer.Typer(name="paperreed", help="PaperReed system management & evaluation CLI.")
@@ -77,6 +79,13 @@ def admin_bootstrap(
     ),
 ) -> None:
     """Initialize the first administrator account on an empty instance."""
+    try:
+        InitAdminRequest(username=username, password=password)
+    except ValidationError:
+        raise typer.BadParameter(
+            "Use 3-64 letters, digits, dots, underscores or hyphens for the username "
+            "and 8-128 characters for the password."
+        ) from None
     container = build_container(get_settings())
     try:
         user = container.identity.init_admin(username=username, password=password)
