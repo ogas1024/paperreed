@@ -25,9 +25,9 @@
   --color-destructive-foreground: #ffffff;
 
   /* ── 字体栈 ── */
-  --font-sans: "Inter", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
-  --font-serif: "Source Serif 4", "Noto Serif SC", Georgia, "Songti SC", serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: "Inter Variable", "Inter", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --font-serif: "Source Serif 4 Variable", "Source Serif 4", "Noto Serif SC", Georgia, "Songti SC", serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* ── 克制圆角 ── */
   --radius-sm: 0.25rem;

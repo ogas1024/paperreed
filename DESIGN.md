@@ -20,9 +20,9 @@ colors:
   destructive: "#B33A3A"
   destructive-foreground: "#FFFFFF"
 typography:
-  sans: '"Inter", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif'
-  serif: '"Source Serif 4", "Noto Serif SC", Georgia, "Songti SC", serif'
-  mono: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
+  sans: '"Inter Variable", "Inter", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif'
+  serif: '"Source Serif 4 Variable", "Source Serif 4", "Noto Serif SC", Georgia, "Songti SC", serif'
+  mono: '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
   title:
     fontSize: "1.25rem"
     fontWeight: "600"

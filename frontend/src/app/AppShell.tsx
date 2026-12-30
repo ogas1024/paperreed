@@ -3,6 +3,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   BookOpen,
+  FilePenLine,
+  FileText,
+  FolderKanban,
   Library,
   LogOut,
   Settings,
@@ -16,13 +19,36 @@ import { apiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/generated/schema";
 import { cn } from "@/shared/lib/utils";
 import { Badge, Button } from "@/shared/ui";
-import { useWorkspaceStore } from "@/shared/workspace/store";
+import { useWorkspaceStore, type WorkspaceTab } from "@/shared/workspace/store";
 
 type AuthMeResponse = components["schemas"]["AuthMeResponse"];
 
 interface AppShellProps {
   auth: AuthMeResponse;
   children: ReactNode;
+}
+
+function resolveTabIcon(tab: WorkspaceTab) {
+  const kind =
+    tab.kind ??
+    (tab.tabId.startsWith("note:")
+      ? "note"
+      : tab.tabId.startsWith("project:")
+        ? "project"
+        : tab.tabId.startsWith("paper:")
+          ? "paper"
+          : "reader");
+  switch (kind) {
+    case "note":
+      return FilePenLine;
+    case "project":
+      return FolderKanban;
+    case "paper":
+      return FileText;
+    case "reader":
+    default:
+      return BookOpen;
+  }
 }
 
 export function AppShell({ auth, children }: AppShellProps) {
@@ -68,21 +94,26 @@ export function AppShell({ auth, children }: AppShellProps) {
             文献库
           </Link>
 
-          {tabs.map((tab) => {
+          {tabs.map((tab, idx) => {
             const active = location.pathname === tab.route;
+            const TabIcon = resolveTabIcon(tab);
             return (
               <div
                 key={tab.tabId}
                 className={cn(
-                  "group flex h-7 max-w-[200px] shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] transition-colors duration-150",
+                  "group flex h-7 max-w-[210px] shrink-0 items-center rounded-md pr-1 text-[12px] transition-colors duration-150",
                   active
                     ? "bg-card font-medium text-foreground shadow-[inset_0_0_0_1px_var(--color-border)]"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
-                <BookOpen className="size-3 shrink-0 opacity-75" strokeWidth={1.75} />
-                <Link to={tab.route} className="truncate">
-                  {tab.title}
+                <Link
+                  to={tab.route}
+                  title={tab.title}
+                  className="flex min-w-0 items-center gap-1.5 py-1 pl-2 pr-1"
+                >
+                  <TabIcon className="size-3 shrink-0 opacity-75" strokeWidth={1.75} />
+                  <span className="truncate">{tab.title}</span>
                 </Link>
                 <button
                   type="button"
@@ -96,8 +127,12 @@ export function AppShell({ auth, children }: AppShellProps) {
                       }
                       removeQuickChatsByDoc(readerDocId);
                     }
+                    const remaining = tabs.filter((t) => t.tabId !== tab.tabId);
                     closeTab(tab.tabId);
-                    if (active) void navigate("/library");
+                    if (active) {
+                      const nextTab = remaining[Math.min(idx, remaining.length - 1)];
+                      void navigate(nextTab ? nextTab.route : "/library");
+                    }
                   }}
                   className={cn(
                     "ml-0.5 rounded-sm p-0.5 text-subtle-foreground transition-opacity hover:bg-muted hover:text-foreground",
