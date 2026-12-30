@@ -878,6 +878,21 @@ class LibraryService:
                 doc.arxiv_id = canonicalize_arxiv_id(patch.arxiv_id) if patch.arxiv_id else None
             if "citation_key" in fields_set and patch.citation_key is not None:
                 doc.citation_key = patch.citation_key.strip()
+            elif (
+                "citation_key" not in edited
+                and fields_set & {"authors", "year", "title"}
+                and (doc.authors_json or doc.year)
+                and (doc.citation_key.startswith("paper") or "nd" in doc.citation_key)
+            ):
+                existing_keys = self._repo.list_citation_keys(ts)
+                existing_keys.discard(doc.citation_key)
+                doc.citation_key = generate_citation_key(
+                    authors=list(doc.authors_json or []),
+                    year=doc.year,
+                    title=doc.title,
+                    existing_keys=existing_keys,
+                    doc_id=doc.id,
+                )
             if "doc_type" in fields_set and patch.doc_type is not None:
                 doc.doc_type = patch.doc_type
             if "abstract" in fields_set:
