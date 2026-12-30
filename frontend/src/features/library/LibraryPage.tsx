@@ -35,6 +35,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Star,
   Tag,
   Trash2,
@@ -55,7 +56,17 @@ type CitationFormat = "bibtex" | "citation_key" | "latex_cite" | "gbt7714" | "ie
 type SearchScope = "all" | "metadata" | "fulltext" | "summary" | "notes" | "annotations" | "sessions";
 type CreatingSection = "folder" | "tag" | "project" | null;
 type ReadStatus = "unread" | "to_read" | "reading" | "read";
-type SortOrder = "default" | "year_desc" | "year_asc" | "title_asc";
+type SortOrder = "default" | "year_desc" | "year_asc" | "title_asc" | "created_desc";
+type AttrFilterKey = "starred" | "has_code" | "has_links" | "missing_pdf" | "has_note" | "from_arxiv";
+
+const ATTR_FILTER_META: Record<AttrFilterKey, string> = {
+  starred: "仅星标",
+  has_code: "含开源代码",
+  has_links: "含外部链接",
+  missing_pdf: "待补传 PDF",
+  has_note: "有备注",
+  from_arxiv: "来自 arXiv",
+};
 type ContextMenuState =
   | { kind: "doc"; x: number; y: number; doc: components["schemas"]["DocumentDTO"] }
   | { kind: "folder"; x: number; y: number; folder: components["schemas"]["FolderDTO"] }
@@ -103,8 +114,13 @@ export function LibraryPage() {
   const [searchInput, setSearchInput] = useState("");
   const [activeQuery, setActiveQuery] = useState("");
   const [searchScope, setSearchScope] = useState<SearchScope>("all");
-  const [statusFilter, setStatusFilter] = useState<ReadStatus | "all">("all");
-  const [starredOnly, setStarredOnly] = useState(false);
+  const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
+  const [statusFilters, setStatusFilters] = useState<ReadStatus[]>([]);
+  const [yearFilters, setYearFilters] = useState<number[]>([]);
+  const [venueFilters, setVenueFilters] = useState<string[]>([]);
+  const [rankFilters, setRankFilters] = useState<string[]>([]);
+  const [tagFilters, setTagFilters] = useState<string[]>([]);
+  const [attrFilters, setAttrFilters] = useState<AttrFilterKey[]>([]);
   const [sortOrder, setSortOrder] = useState<SortOrder>("default");
   const [dragging, setDragging] = useState(false);
   const [arxivModalOpen, setArxivModalOpen] = useState(false);
@@ -174,7 +190,7 @@ export function LibraryPage() {
   });
 
   const docsQuery = useQuery({
-    queryKey: ["documents", nav, activeQuery, searchScope, statusFilter, starredOnly],
+    queryKey: ["documents", nav, activeQuery, searchScope],
     queryFn: async () => {
       const { data, error } = await apiClient.GET("/api/v1/documents", {
         params: {
@@ -185,8 +201,7 @@ export function LibraryPage() {
             tag_id: nav.kind === "tag" ? nav.tagId : undefined,
             unclassified: nav.kind === "unclassified" ? true : undefined,
             recent: nav.kind === "recent" ? true : undefined,
-            read_status: statusFilter !== "all" ? statusFilter : undefined,
-            is_starred: nav.kind === "starred" || starredOnly ? true : undefined,
+            is_starred: nav.kind === "starred" ? true : undefined,
             is_archived: nav.kind === "archived",
             trashed: nav.kind === "trash",
             limit: 100,
@@ -598,8 +613,30 @@ export function LibraryPage() {
   useEffect(() => {
     setSelectedDocIds([]);
     setStatusMenuDocId(null);
-    if (nav.kind === "starred") setStarredOnly(false);
+    setFilterPopoverOpen(false);
+    if (nav.kind === "starred") {
+      setAttrFilters((prev) => prev.filter((k) => k !== "starred"));
+    }
   }, [nav]);
+
+  useEffect(() => {
+    if (!filterPopoverOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest("[data-filter-popover]")) {
+        setFilterPopoverOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFilterPopoverOpen(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [filterPopoverOpen]);
 
   useEffect(() => {
     if (!statusMenuDocId) return;
@@ -873,18 +910,115 @@ export function LibraryPage() {
     [sidebarWidth, rightPaneWidth],
   );
 
+  const rawDocs = useMemo(() => docsQuery.data ?? [], [docsQuery.data]);
+
+  const availableYears = useMemo(() => {
+    const set = new Set<number>();
+    for (const d of rawDocs) {
+      if (typeof d.year === "number") set.add(d.year);
+    }
+    return Array.from(set).sort((a, b) => b - a);
+  }, [rawDocs]);
+
+  const availableVenues = useMemo(() => {
+    const set = new Set<string>();
+    for (const d of rawDocs) {
+      const v = d.venue?.trim();
+      if (v) set.add(v);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [rawDocs]);
+
+  const availableRanks = useMemo(() => {
+    const set = new Set<string>();
+    for (const d of rawDocs) {
+      const r = d.ccf_rank?.trim();
+      if (r) set.add(r);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [rawDocs]);
+
   const docs = useMemo(() => {
-    const items = [...(docsQuery.data ?? [])];
+    const filtered = rawDocs.filter((d) => {
+      if (statusFilters.length > 0 && !statusFilters.includes(d.read_status as ReadStatus)) {
+        return false;
+      }
+      if (yearFilters.length > 0 && (d.year == null || !yearFilters.includes(d.year))) {
+        return false;
+      }
+      if (venueFilters.length > 0 && (!d.venue || !venueFilters.includes(d.venue.trim()))) {
+        return false;
+      }
+      if (rankFilters.length > 0 && (!d.ccf_rank || !rankFilters.includes(d.ccf_rank.trim()))) {
+        return false;
+      }
+      if (tagFilters.length > 0) {
+        const docTags = new Set(d.tag_ids ?? []);
+        if (!tagFilters.every((tid) => docTags.has(tid))) return false;
+      }
+      for (const attr of attrFilters) {
+        if (attr === "starred" && !d.is_starred) return false;
+        if (
+          attr === "has_code" &&
+          !(d.links ?? []).some(
+            (l) => l.kind === "official_code" || l.kind === "third_party_code",
+          )
+        ) {
+          return false;
+        }
+        if (attr === "has_links" && (d.links ?? []).length === 0) return false;
+        if (attr === "missing_pdf" && Boolean(d.pdf_url)) return false;
+        if (attr === "has_note" && !d.quick_note?.trim()) return false;
+        if (attr === "from_arxiv" && d.source_type !== "arxiv") return false;
+      }
+      return true;
+    });
+
+    const items = [...filtered];
     if (sortOrder === "year_desc") {
       items.sort((a, b) => (b.year ?? -1) - (a.year ?? -1) || a.title.localeCompare(b.title));
     } else if (sortOrder === "year_asc") {
       items.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999) || a.title.localeCompare(b.title));
     } else if (sortOrder === "title_asc") {
       items.sort((a, b) => a.title.localeCompare(b.title));
+    } else if (sortOrder === "created_desc") {
+      items.sort((a, b) => b.created_at.localeCompare(a.created_at));
     }
     return items;
-  }, [docsQuery.data, sortOrder]);
-  const hasActiveFilters = Boolean(activeQuery.trim()) || statusFilter !== "all" || starredOnly;
+  }, [
+    rawDocs,
+    statusFilters,
+    yearFilters,
+    venueFilters,
+    rankFilters,
+    tagFilters,
+    attrFilters,
+    sortOrder,
+  ]);
+
+  const activeFilterCount =
+    statusFilters.length +
+    yearFilters.length +
+    venueFilters.length +
+    rankFilters.length +
+    tagFilters.length +
+    attrFilters.length;
+  const hasActiveFilters = Boolean(activeQuery.trim()) || activeFilterCount > 0;
+
+  function resetAllFilters() {
+    setSearchInput("");
+    setActiveQuery("");
+    setStatusFilters([]);
+    setYearFilters([]);
+    setVenueFilters([]);
+    setRankFilters([]);
+    setTagFilters([]);
+    setAttrFilters([]);
+  }
+
+  function toggleValue<T>(list: T[], value: T): T[] {
+    return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+  }
   const visibleSelectedDocIds = useMemo(() => {
     const visibleIds = new Set(docs.map((d) => d.id));
     return selectedDocIds.filter((id) => visibleIds.has(id));
@@ -1499,63 +1633,374 @@ export function LibraryPage() {
               </div>
             </div>
 
-            {/* Quiet Filter & Sort Bar */}
+            {/* Multi-Dimensional Filter & Sort Bar */}
             {nav.kind !== "trash" && (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
-                <div className="flex flex-wrap items-center gap-1">
-                  {(
-                    [
-                      { id: "all", label: "全部" },
-                      { id: "unread", label: "未读" },
-                      { id: "to_read", label: "待读" },
-                      { id: "reading", label: "在读" },
-                      { id: "read", label: "已读" },
-                    ] as const
-                  ).map((item) => {
-                    const active = statusFilter === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setStatusFilter(item.id)}
-                        className={cn(
-                          "inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2.5 transition-colors duration-150",
-                          active
-                            ? "bg-muted font-medium text-foreground"
-                            : "text-muted-foreground hover:bg-surface hover:text-foreground",
-                        )}
-                      >
-                        {item.id !== "all" && (
-                          <span
-                            className={cn(
-                              "size-1.5 rounded-full",
-                              READ_STATUS_META[item.id].dotClass,
-                            )}
-                          />
-                        )}
-                        {item.label}
-                      </button>
-                    );
-                  })}
-
-                  {nav.kind !== "starred" && (
+              <div className="flex min-h-7 flex-wrap items-center justify-between gap-2 text-[12px]">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {/* Multi-Dimensional Filter Popover Trigger */}
+                  <div className="relative" data-filter-popover>
                     <button
                       type="button"
-                      onClick={() => setStarredOnly((v) => !v)}
+                      onClick={() => setFilterPopoverOpen((v) => !v)}
                       className={cn(
-                        "ml-1 inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2.5 transition-colors duration-150",
-                        starredOnly
-                          ? "bg-highlight-soft font-medium text-foreground"
-                          : "text-muted-foreground hover:bg-surface hover:text-foreground",
+                        "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-[12px] font-medium transition-colors duration-150",
+                        filterPopoverOpen || activeFilterCount > 0
+                          ? "border-border-strong bg-card text-foreground"
+                          : "border-border bg-surface/60 text-muted-foreground hover:bg-surface hover:text-foreground",
                       )}
+                      aria-expanded={filterPopoverOpen}
                     >
-                      <Star
-                        className={cn("size-3", starredOnly ? "text-highlight" : "opacity-70")}
-                        strokeWidth={1.75}
-                        fill={starredOnly ? "currentColor" : "none"}
-                      />
-                      仅星标
+                      <SlidersHorizontal className="size-3.5" strokeWidth={1.75} />
+                      <span>筛选</span>
+                      {activeFilterCount > 0 && (
+                        <span className="tabular-nums inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                          {activeFilterCount}
+                        </span>
+                      )}
                     </button>
+
+                    {filterPopoverOpen && (
+                      <div className="animate-popover-in absolute top-full left-0 z-40 mt-1.5 w-[420px] max-w-[calc(100vw-48px)] rounded-lg border border-border bg-card p-4 shadow-popover">
+                        <div className="space-y-4">
+                          {/* 1. Reading Status */}
+                          <div className="space-y-1.5">
+                            <span className="text-[11px] font-medium text-subtle-foreground">
+                              阅读进度
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(["unread", "to_read", "reading", "read"] as const).map((st) => {
+                                const active = statusFilters.includes(st);
+                                const meta = READ_STATUS_META[st];
+                                return (
+                                  <button
+                                    key={st}
+                                    type="button"
+                                    onClick={() => setStatusFilters((prev) => toggleValue(prev, st))}
+                                    className={cn(
+                                      "inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[12px] transition-colors",
+                                      active
+                                        ? "border-primary bg-primary text-primary-foreground"
+                                        : "border-border bg-surface/60 text-muted-foreground hover:border-border-strong hover:text-foreground",
+                                    )}
+                                  >
+                                    <span
+                                      className={cn(
+                                        "size-1.5 rounded-full",
+                                        active ? "bg-primary-foreground" : meta.dotClass,
+                                      )}
+                                    />
+                                    {meta.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* 2. Publication Year */}
+                          {availableYears.length > 0 && (
+                            <div className="space-y-1.5">
+                              <span className="text-[11px] font-medium text-subtle-foreground">
+                                发表年份
+                              </span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {availableYears.map((yr) => {
+                                  const active = yearFilters.includes(yr);
+                                  return (
+                                    <button
+                                      key={yr}
+                                      type="button"
+                                      onClick={() => setYearFilters((prev) => toggleValue(prev, yr))}
+                                      className={cn(
+                                        "tabular-nums inline-flex h-6 cursor-pointer items-center rounded-md border px-2 text-[12px] transition-colors",
+                                        active
+                                          ? "border-primary bg-primary text-primary-foreground"
+                                          : "border-border bg-surface/60 text-muted-foreground hover:border-border-strong hover:text-foreground",
+                                      )}
+                                    >
+                                      {yr}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 3. Venue */}
+                          {availableVenues.length > 0 && (
+                            <div className="space-y-1.5">
+                              <span className="text-[11px] font-medium text-subtle-foreground">
+                                期刊 / 会议
+                              </span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {availableVenues.map((v) => {
+                                  const active = venueFilters.includes(v);
+                                  return (
+                                    <button
+                                      key={v}
+                                      type="button"
+                                      onClick={() => setVenueFilters((prev) => toggleValue(prev, v))}
+                                      className={cn(
+                                        "inline-flex h-6 cursor-pointer items-center rounded-md border px-2 text-[12px] transition-colors",
+                                        active
+                                          ? "border-primary bg-primary text-primary-foreground"
+                                          : "border-border bg-surface/60 text-muted-foreground hover:border-border-strong hover:text-foreground",
+                                      )}
+                                    >
+                                      {v}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 4. CCF Rank (if present) */}
+                          {availableRanks.length > 0 && (
+                            <div className="space-y-1.5">
+                              <span className="text-[11px] font-medium text-subtle-foreground">
+                                分级
+                              </span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {availableRanks.map((r) => {
+                                  const active = rankFilters.includes(r);
+                                  return (
+                                    <button
+                                      key={r}
+                                      type="button"
+                                      onClick={() => setRankFilters((prev) => toggleValue(prev, r))}
+                                      className={cn(
+                                        "inline-flex h-6 cursor-pointer items-center rounded-md border px-2 text-[12px] transition-colors",
+                                        active
+                                          ? "border-primary bg-primary text-primary-foreground"
+                                          : "border-border bg-surface/60 text-muted-foreground hover:border-border-strong hover:text-foreground",
+                                      )}
+                                    >
+                                      {r}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 5. Tags Combination */}
+                          {tags.length > 0 && (
+                            <div className="space-y-1.5">
+                              <span className="text-[11px] font-medium text-subtle-foreground">
+                                标签组合
+                              </span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {tags.map((t) => {
+                                  const active = tagFilters.includes(t.id);
+                                  return (
+                                    <button
+                                      key={t.id}
+                                      type="button"
+                                      onClick={() => setTagFilters((prev) => toggleValue(prev, t.id))}
+                                      className={cn(
+                                        "inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border px-2 text-[12px] transition-colors",
+                                        active
+                                          ? "border-primary bg-primary text-primary-foreground"
+                                          : "border-border bg-surface/60 text-muted-foreground hover:border-border-strong hover:text-foreground",
+                                      )}
+                                    >
+                                      <Tag className="size-2.5 opacity-70" strokeWidth={1.75} />
+                                      {t.name}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 6. Rich Academic Attributes */}
+                          <div className="space-y-1.5">
+                            <span className="text-[11px] font-medium text-subtle-foreground">
+                              文献属性
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(
+                                [
+                                  "starred",
+                                  "has_code",
+                                  "has_links",
+                                  "has_note",
+                                  "from_arxiv",
+                                  "missing_pdf",
+                                ] as const
+                              )
+                                .filter((k) => !(nav.kind === "starred" && k === "starred"))
+                                .map((attr) => {
+                                  const active = attrFilters.includes(attr);
+                                  return (
+                                    <button
+                                      key={attr}
+                                      type="button"
+                                      onClick={() =>
+                                        setAttrFilters((prev) => toggleValue(prev, attr))
+                                      }
+                                      className={cn(
+                                        "inline-flex h-6 cursor-pointer items-center rounded-md border px-2 text-[12px] transition-colors",
+                                        active
+                                          ? "border-primary bg-primary text-primary-foreground"
+                                          : "border-border bg-surface/60 text-muted-foreground hover:border-border-strong hover:text-foreground",
+                                      )}
+                                    >
+                                      {ATTR_FILTER_META[attr]}
+                                    </button>
+                                  );
+                                })}
+                            </div>
+                          </div>
+
+                          {/* Footer */}
+                          <div className="flex items-center justify-between border-t border-border pt-3">
+                            <span className="tabular-nums text-[12px] text-subtle-foreground">
+                              当前匹配 {docs.length} 篇
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {activeFilterCount > 0 && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    setStatusFilters([]);
+                                    setYearFilters([]);
+                                    setVenueFilters([]);
+                                    setRankFilters([]);
+                                    setTagFilters([]);
+                                    setAttrFilters([]);
+                                  }}
+                                >
+                                  清空条件
+                                </Button>
+                              )}
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="primary"
+                                onClick={() => setFilterPopoverOpen(false)}
+                              >
+                                完成
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Quick Presets (when empty) OR Active Removable Filter Chips */}
+                  {activeFilterCount === 0 ? (
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setStatusFilters(["reading"])}
+                        className="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2 text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
+                      >
+                        <span className="size-1.5 rounded-full bg-highlight" />
+                        在读
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStatusFilters(["to_read"])}
+                        className="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2 text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
+                      >
+                        <span className="size-1.5 rounded-full bg-warning/75" />
+                        待读
+                      </button>
+                      {nav.kind !== "starred" && (
+                        <button
+                          type="button"
+                          onClick={() => setAttrFilters(["starred"])}
+                          className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
+                        >
+                          <Star className="size-3 opacity-70" strokeWidth={1.75} />
+                          仅星标
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setAttrFilters(["has_code"])}
+                        className="inline-flex h-6 cursor-pointer items-center rounded-full px-2 text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
+                      >
+                        含开源代码
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-1">
+                      {statusFilters.map((st) => (
+                        <button
+                          key={`st-${st}`}
+                          type="button"
+                          onClick={() => setStatusFilters((prev) => prev.filter((x) => x !== st))}
+                          className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-muted px-2 text-foreground transition-colors hover:bg-border"
+                        >
+                          <span className={cn("size-1.5 rounded-full", READ_STATUS_META[st].dotClass)} />
+                          {READ_STATUS_META[st].label}
+                          <X className="size-3 opacity-60" strokeWidth={1.75} />
+                        </button>
+                      ))}
+                      {yearFilters.map((yr) => (
+                        <button
+                          key={`yr-${yr}`}
+                          type="button"
+                          onClick={() => setYearFilters((prev) => prev.filter((x) => x !== yr))}
+                          className="tabular-nums inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-muted px-2 text-foreground transition-colors hover:bg-border"
+                        >
+                          {yr}
+                          <X className="size-3 opacity-60" strokeWidth={1.75} />
+                        </button>
+                      ))}
+                      {venueFilters.map((v) => (
+                        <button
+                          key={`vn-${v}`}
+                          type="button"
+                          onClick={() => setVenueFilters((prev) => prev.filter((x) => x !== v))}
+                          className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-muted px-2 text-foreground transition-colors hover:bg-border"
+                        >
+                          {v}
+                          <X className="size-3 opacity-60" strokeWidth={1.75} />
+                        </button>
+                      ))}
+                      {rankFilters.map((r) => (
+                        <button
+                          key={`rk-${r}`}
+                          type="button"
+                          onClick={() => setRankFilters((prev) => prev.filter((x) => x !== r))}
+                          className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-muted px-2 text-foreground transition-colors hover:bg-border"
+                        >
+                          {r}
+                          <X className="size-3 opacity-60" strokeWidth={1.75} />
+                        </button>
+                      ))}
+                      {tagFilters.map((tid) => {
+                        const tagName = tags.find((t) => t.id === tid)?.name ?? "标签";
+                        return (
+                          <button
+                            key={`tg-${tid}`}
+                            type="button"
+                            onClick={() => setTagFilters((prev) => prev.filter((x) => x !== tid))}
+                            className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-muted px-2 text-foreground transition-colors hover:bg-border"
+                          >
+                            #{tagName}
+                            <X className="size-3 opacity-60" strokeWidth={1.75} />
+                          </button>
+                        );
+                      })}
+                      {attrFilters.map((attr) => (
+                        <button
+                          key={`at-${attr}`}
+                          type="button"
+                          onClick={() => setAttrFilters((prev) => prev.filter((x) => x !== attr))}
+                          className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-muted px-2 text-foreground transition-colors hover:bg-border"
+                        >
+                          {ATTR_FILTER_META[attr]}
+                          <X className="size-3 opacity-60" strokeWidth={1.75} />
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
 
@@ -1563,15 +2008,10 @@ export function LibraryPage() {
                   {hasActiveFilters && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setSearchInput("");
-                        setActiveQuery("");
-                        setStatusFilter("all");
-                        setStarredOnly(false);
-                      }}
+                      onClick={resetAllFilters}
                       className="cursor-pointer text-[12px] text-subtle-foreground hover:text-foreground"
                     >
-                      重置筛选
+                      重置
                     </button>
                   )}
                   <Select
@@ -1582,6 +2022,7 @@ export function LibraryPage() {
                     aria-label="排序方式"
                   >
                     <option value="default">默认排序</option>
+                    <option value="created_desc">最近添加</option>
                     <option value="year_desc">年份从新到旧</option>
                     <option value="year_asc">年份从旧到新</option>
                     <option value="title_asc">标题 A–Z</option>
@@ -1615,15 +2056,7 @@ export function LibraryPage() {
               </p>
               <div className="mt-4">
                 {hasActiveFilters ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      handleClearSearch();
-                      setStatusFilter("all");
-                      setStarredOnly(false);
-                    }}
-                  >
+                  <Button variant="secondary" size="sm" onClick={resetAllFilters}>
                     重置筛选条件
                   </Button>
                 ) : nav.kind !== "trash" && nav.kind !== "archived" ? (
