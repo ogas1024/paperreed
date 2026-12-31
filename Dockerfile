@@ -18,7 +18,7 @@ RUN pnpm run build
 # ------------------------------------------------------------------------------
 # Stage 2: Build Python Backend & Bake Offline tiktoken Cache
 # ------------------------------------------------------------------------------
-FROM python:3.13-slim AS runtime
+FROM python:3.15-slim AS runtime
 WORKDIR /app
 
 RUN apt-get update \
